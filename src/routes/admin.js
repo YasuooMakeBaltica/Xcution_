@@ -13,6 +13,7 @@ const multer = require('multer');
 const backup = require('../backup');
 const { csrfValid } = require('../middleware');
 const { endSessions } = require('../sessions');
+const members = require('../members');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -93,6 +94,7 @@ router.post('/members/:id/delete', async (req, res) => {
   const { rows: [gone] } = await query('DELETE FROM users WHERE id = $1 RETURNING avatar_storage_id', [id]);
   if (gone && gone.avatar_storage_id) await storage.remove(gone.avatar_storage_id);
   await endSessions(id, { reason: 'Your account was removed.' });
+  members.forget();
   flash(req, 'success', 'Member removed, along with their posts, comments and chat messages.');
   res.redirect('/admin');
 });
@@ -158,6 +160,7 @@ router.post('/restore', (req, res, next) => backupUpload(req, res, (err) => {
       return res.redirect('/admin#backup');
     }
     hub.kickAll();
+    members.forget();
     console.log(`Backup from ${data.createdAt} restored by ${req.user.username}.`);
     // Everyone's logins were cleared, including this one: start fresh.
     req.session.regenerate(() => {

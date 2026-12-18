@@ -20,6 +20,11 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - click an image to view it full screen
 - **Reactions:** 🔥 💀 💯 😂 on every post, toggled instantly
 - **Comments** on every post
+- **Editing:** authors can fix their own posts (title and text) and comments, which then say "edited".
+  Admins can delete anything but can't put words in someone else's mouth.
+- **@mentions:** `@name` in a post or comment links to that member's profile, and is highlighted for the person mentioned.
+  Typing `@` suggests names.
+- **Search** (`/search`, or the box on the feed): finds posts by title or text, and members by name
 - **Chats** (`/chats`), with messages showing up live without refreshing:
   - **Public:** every member
   - **Admins:** admins only
@@ -140,7 +145,8 @@ Without `CLOUDINARY_URL`, uploads are saved in the local `uploads/` folder. Only
 ## Automated tests
 
 `npm test` clicks through the whole site in a real (hidden) browser: sign-up and invite codes, posts, ranks,
-profiles, encrypted chats and groups, backups, the installable app and the security rules. About 230 checks, under a minute.
+profiles, editing, mentions, search, encrypted chats and groups, backups, the installable app and the security rules.
+About 275 checks, about a minute.
 
 It needs a separate, empty Postgres database **only for tests**, because the tests wipe it each time.
 Its name must contain `test`:
@@ -148,7 +154,7 @@ Its name must contain `test`:
 ```bash
 npx playwright install chromium   # once, downloads the test browser
 TEST_DATABASE_URL=postgres://user:password@localhost:5432/xcution_test npm test
-npm test -- security              # just one group: site, app or security
+npm test -- security              # just one group: site, app, posts or security
 ```
 
 You can also put `TEST_DATABASE_URL` in your `.env` file instead of typing it each time.
@@ -160,7 +166,8 @@ The tests start their own copy of the site and never upload anything to Cloudina
 src/server.js        app setup, security headers, sessions
 src/routes/auth.js     signup (invite codes), login, logout
 src/routes/account.js  profile picture, bio, change password
-src/routes/posts.js    feed, posts, uploads, reactions, pins, comments, profiles
+src/routes/posts.js    feed, posts, editing, uploads, reactions, pins, comments, search, profiles
+src/members.js         member names for @mentions (cached for 30 seconds)
 src/routes/admin.js    invite codes, ranks and member management
 src/routes/chats.js    chat pages, sending, live updates, group settings
 src/chats.js           chat data and who-can-do-what rules

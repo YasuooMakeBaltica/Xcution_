@@ -251,7 +251,8 @@ label.check input { width: 17px; height: 17px; margin: 0; accent-color: var(--ac
 .byline-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .byline-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .byline-name .author { color: var(--text); font-weight: 600; }
-.byline time { font-size: .82rem; color: var(--muted); }
+.byline time, .byline-when { font-size: .82rem; color: var(--muted); }
+.edited { font-style: italic; }
 
 /* ---------- Posts ---------- */
 .post-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -322,7 +323,16 @@ label.check input { width: 17px; height: 17px; margin: 0; accent-color: var(--ac
 .comment { padding: 14px 0; border-top: 1px solid var(--border); }
 .comment .byline { margin-bottom: 6px; }
 .comment .body { padding-left: 48px; }
-.comment-delete { margin-top: 4px; padding-left: 48px; font-size: .82rem; }
+.comment-tools { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 4px; padding-left: 48px; font-size: .82rem; }
+.comment-edit summary { list-style: none; color: var(--accent-hi); cursor: pointer; }
+.comment-edit summary::-webkit-details-marker { display: none; }
+.comment-edit summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.comment-edit[open] { flex-basis: 100%; }
+.comment-edit[open] + form { display: none; }
+.comment-edit .when-open, .comment-edit[open] .when-closed { display: none; }
+.comment-edit[open] .when-open { display: inline; }
+.comment-edit form { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.comment-edit textarea { margin: 0; font-size: .95rem; }
 .comment-form { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; padding-top: 16px; border-top: 1px solid var(--border); }
 .comment-form textarea { margin: 0; }
 
@@ -649,6 +659,59 @@ main.main-chat + .footer-wrap { display: none; }
 .offline .card { width: 100%; max-width: 460px; }
 .offline .card p { margin: 10px 0 22px; line-height: 1.55; }
 
+/* ---------- Mentions ---------- */
+a.link { color: var(--accent-hi); }
+.body a.mention { color: var(--accent-hi); font-weight: 600; text-decoration: none; }
+.body a.mention:hover { text-decoration: underline; }
+.body a.mention-me { padding: 0 4px; border-radius: 4px; background: rgba(212, 212, 216, .18); color: #fff; }
+.mention-wrap { position: relative; width: 100%; }
+.mention-list {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  top: calc(100% + 4px);
+  min-width: 220px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border-hi);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
+}
+.mention-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: 600 .92rem var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.mention-list [aria-selected=true] button, .mention-list button:hover { background: rgba(212, 212, 216, .12); }
+
+/* ---------- Search ---------- */
+mark { padding: 0 1px; border-radius: 3px; background: rgba(212, 212, 216, .28); color: #fff; }
+.search-mini input { width: 260px; height: 38px; margin: 0; padding: 0 12px; font-size: .92rem; }
+.search-form { display: flex; align-items: center; gap: 10px; padding: 14px; }
+.search-form input { flex: 1; min-width: 0; margin: 0; }
+.member-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px; margin: 0; padding: 6px; list-style: none; }
+.member-results a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--text); }
+.member-results a:hover { background: var(--panel-2); text-decoration: none; }
+.member-name { font-weight: 600; overflow-wrap: anywhere; }
+.post-results { display: flex; flex-direction: column; gap: 10px; }
+.post-result { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; color: var(--text); }
+.post-result:hover { border-color: var(--border-hi); text-decoration: none; }
+.post-result-title { font: 800 1.25rem/1.15 var(--font-display); }
+.post-result-text { color: var(--text-2); font-size: .94rem; line-height: 1.5; overflow-wrap: anywhere; }
+.post-result-meta { color: var(--muted); font-size: .82rem; }
+
 /* ==========================================================================
    Small screens
    ========================================================================== */
@@ -661,7 +724,8 @@ main.main-chat + .footer-wrap { display: none; }
   .post-card h2 { font-size: 1.4rem; }
   .profile-head { flex-direction: column; align-items: flex-start; gap: 14px; }
   .avatar-lg { width: 88px; height: 88px; font-size: 2.5rem; }
-  .comment .body, .comment-delete { padding-left: 0; }
+  .comment .body, .comment-tools { padding-left: 0; }
+  .search-mini, .search-mini input { width: 100%; }
   main.main-chat { padding-top: 10px; padding-bottom: 10px; padding-left: 8px; padding-right: 8px; }
   .chat-head { padding: 8px 10px; }
   .msgs { padding: 6px 2px 10px; }

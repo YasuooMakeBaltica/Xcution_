@@ -6,10 +6,63 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-// Escapes text, then turns plain http(s) links into clickable links.
-function formatText(str) {
-  return escapeHtml(str).replace(/\bhttps?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/g,
-    (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>`);
+const URL_RE = /\bhttps?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/g;
+const MENTION_RE = /(^|[^A-Za-z0-9_.@/-])@([A-Za-z0-9_.-]{3,20})/g;
+
+// Turns @name into a link to that member's profile, if they exist.
+// people: { names: Map(lowercase -> username), me: lowercase name of the viewer }
+function linkMentions(html, people) {
+  if (!people || !people.names) return html;
+  return html.replace(MENTION_RE, (all, before, typed) => {
+    let name = typed;
+    let after = '';
+    // "@Skull." at the end of a sentence: drop the dot if that finds a member.
+    while (!people.names.has(name.toLowerCase()) && /[.-]$/.test(name) && name.length > 3) {
+      after = name.slice(-1) + after;
+      name = name.slice(0, -1);
+    }
+    const real = people.names.get(name.toLowerCase());
+    if (!real) return all;
+    const me = people.me === real.toLowerCase() ? ' mention-me' : '';
+    return `${before}<a class="mention${me}" href="/u/${encodeURIComponent(real)}">@${escapeHtml(real)}</a>${after}`;
+  });
+}
+
+// Escapes text, turns plain http(s) links into clickable links and, given
+// `people`, @names into profile links.
+function formatText(str, people) {
+  const text = escapeHtml(str);
+  let out = '';
+  let last = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    out += linkMentions(text.slice(last, m.index), people);
+    out += `<a href="${m[0]}" target="_blank" rel="noopener noreferrer nofollow">${m[0]}</a>`;
+    last = m.index + m[0].length;
+  }
+  return out + linkMentions(text.slice(last), people);
+}
+
+// Escapes text and wraps every match of `q` (any case) in <mark>.
+function highlight(str, q) {
+  const text = String(str || '');
+  if (!q) return escapeHtml(text);
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  let out = '';
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    out += `${escapeHtml(text.slice(last, m.index))}<mark>${escapeHtml(m[0])}</mark>`;
+    last = m.index + m[0].length;
+  }
+  return out + escapeHtml(text.slice(last));
+}
+
+// A short piece of `str` around the first match of `q`, for search results.
+function snippet(str, q, length = 200) {
+  const text = String(str || '').replace(/\s+/g, ' ').trim();
+  const at = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (text.length <= length) return text;
+  const start = at > 60 ? at - 60 : 0;
+  return `${start ? '…' : ''}${text.slice(start, start + length).trim()}${start + length < text.length ? '…' : ''}`;
 }
 
 function timeAgo(date) {
@@ -71,4 +124,4 @@ function rankClass(rank) {
   return RANK_CLASSES.get(String(rank || '').trim().toLowerCase()) || '';
 }
 
-module.exports = { REACTIONS, RANK_SUGGESTIONS, rankClass, escapeHtml, formatText, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext, validatePassword };
+module.exports = { REACTIONS, RANK_SUGGESTIONS, rankClass, escapeHtml, formatText, highlight, snippet, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext, validatePassword };

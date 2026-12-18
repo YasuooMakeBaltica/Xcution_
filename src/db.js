@@ -168,6 +168,10 @@ async function migrate() {
     ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS key_version INTEGER;
     ALTER TABLE chat_media DROP CONSTRAINT IF EXISTS chat_media_kind_check;
     ALTER TABLE chat_media ADD CONSTRAINT chat_media_kind_check CHECK (kind IN ('image', 'video', 'enc'));
+
+    -- Edited posts and comments say so.
+    ALTER TABLE posts ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+    ALTER TABLE comments ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
   `);
 }
 

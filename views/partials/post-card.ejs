@@ -1,6 +1,6 @@
 <article class="card post-card rise<%= post.pinned_at ? ' pinned' : '' %>" id="post-<%= post.id %>">
   <div class="post-top">
-    <%- include('byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at }) %>
+    <%- include('byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at, edited: post.edited_at }) %>
     <% if (post.pinned_at) { %><span class="pin-badge">📌 Pinned</span><% } %>
   </div>
   <h2><a href="/posts/<%= post.id %>"><%= post.title %></a></h2>

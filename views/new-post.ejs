@@ -9,8 +9,8 @@
       <input name="title" value="<%= form.title || '' %>" required maxlength="150" autofocus>
     </label>
     <label><span class="label-text">Text</span>
-      <textarea name="body" rows="8" maxlength="20000" placeholder="What's going on?"><%= form.body || '' %></textarea>
-      <small>Optional if you attach pictures or videos. Links become clickable.</small>
+      <textarea name="body" rows="8" maxlength="20000" placeholder="What's going on?" data-mention><%= form.body || '' %></textarea>
+      <small>Optional if you attach pictures or videos. Links become clickable, and @name mentions a member.</small>
     </label>
     <label><span class="label-text">Pictures / videos</span>
       <input type="file" name="media" multiple

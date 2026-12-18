@@ -4,7 +4,7 @@ const config = require('../config');
 const storage = require('../storage');
 const { flash, requireLogin, requireAdmin, csrfValid, rateLimit } = require('../middleware');
 const { uploader, cleanupTemp } = require('../uploads');
-const { REACTIONS, safeNext } = require('../helpers');
+const { REACTIONS, safeNext, highlight, snippet } = require('../helpers');
 
 const router = express.Router();
 const PAGE_SIZE = 10;
@@ -113,6 +113,44 @@ router.get('/posts/:id', requireLogin, async (req, res) => {
   res.render('post', { title: post.title, post, comments });
 });
 
+// Authors fix typos in their own posts (text only; pictures stay as they are).
+async function ownPost(req, res) {
+  const id = parseInt(req.params.id, 10);
+  const { rows } = await query(`SELECT p.*, (SELECT COUNT(*)::int FROM media m WHERE m.post_id = p.id) AS media_count
+    FROM posts p WHERE p.id = $1`, [id || 0]);
+  if (!rows[0]) {
+    notFound(res);
+    return null;
+  }
+  if (rows[0].user_id !== req.user.id) {
+    res.status(403).render('error', { title: 'Forbidden', message: 'Only the person who wrote a post can edit it.' });
+    return null;
+  }
+  return rows[0];
+}
+
+router.get('/posts/:id/edit', requireLogin, async (req, res) => {
+  const post = await ownPost(req, res);
+  if (!post) return;
+  res.render('edit-post', { title: 'Edit post', post, form: { title: post.title, body: post.body } });
+});
+
+router.post('/posts/:id/edit', requireLogin, async (req, res) => {
+  const post = await ownPost(req, res);
+  if (!post) return;
+  const title = String(req.body.title || '').trim();
+  const body = String(req.body.body || '').trim();
+  const fail = (message) => res.status(400).render('edit-post', { title: 'Edit post', post, form: { title, body }, error: message });
+  if (!title || title.length > 150) return fail('Title is required (max 150 characters).');
+  if (body.length > 20000) return fail('Post text is too long (max 20,000 characters).');
+  if (!body && !post.media_count) return fail('Add some text, or delete the post instead.');
+  if (title !== post.title || body !== post.body) {
+    await query('UPDATE posts SET title = $1, body = $2, edited_at = NOW() WHERE id = $3', [title, body, post.id]);
+    flash(req, 'success', 'Post updated.');
+  }
+  res.redirect(`/posts/${post.id}`);
+});
+
 async function deleteMediaFiles(postIds) {
   const { rows } = await query('SELECT storage_id FROM media WHERE post_id = ANY($1)', [postIds]);
   await Promise.all(rows.map((m) => storage.remove(m.storage_id)));
@@ -177,6 +215,22 @@ router.post('/posts/:id/comments', requireLogin, async (req, res) => {
   res.redirect(`/posts/${id}#comments`);
 });
 
+router.post('/comments/:id/edit', requireLogin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const { rows } = await query('SELECT user_id, post_id, body FROM comments WHERE id = $1', [id || 0]);
+  if (!rows[0]) return res.redirect('/');
+  if (rows[0].user_id !== req.user.id) {
+    return res.status(403).render('error', { title: 'Forbidden', message: 'Only the person who wrote a comment can edit it.' });
+  }
+  const body = String(req.body.body || '').trim();
+  if (!body || body.length > 2000) {
+    flash(req, 'error', 'Comments must be 1–2,000 characters.');
+  } else if (body !== rows[0].body) {
+    await query('UPDATE comments SET body = $1, edited_at = NOW() WHERE id = $2', [body, id]);
+  }
+  res.redirect(`/posts/${rows[0].post_id}#comment-${id}`);
+});
+
 router.post('/comments/:id/delete', requireLogin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const { rows } = await query('SELECT user_id, post_id FROM comments WHERE id = $1', [id]);
@@ -186,6 +240,34 @@ router.post('/comments/:id/delete', requireLogin, async (req, res) => {
   }
   await query('DELETE FROM comments WHERE id = $1', [id]);
   res.redirect(`/posts/${rows[0].post_id}#comments`);
+});
+
+// Search posts (title and text) and members (name).
+router.get('/search', requireLogin, async (req, res) => {
+  const q = String(req.query.q || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  let members = [];
+  let posts = [];
+  if (q.length >= 2) {
+    const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    ({ rows: members } = await query(
+      `SELECT username, rank, is_admin, avatar_url FROM users WHERE username ILIKE $1
+       ORDER BY LOWER(username) = LOWER($2) DESC, LOWER(username) LIMIT 20`, [like, q]));
+    ({ rows: posts } = await query(
+      `${POST_SELECT} WHERE p.title ILIKE $1 OR p.body ILIKE $1
+       ORDER BY (p.title ILIKE $1) DESC, p.created_at DESC LIMIT 30`, [like]));
+    for (const p of posts) {
+      p.titleHtml = highlight(p.title, q);
+      p.snippetHtml = p.body ? highlight(snippet(p.body, q), q) : '';
+    }
+  }
+  res.render('search', { title: q ? `Search: ${q}` : 'Search', q, members, posts });
+});
+
+// Usernames for the @mention suggestions while typing.
+router.get('/members.json', requireLogin, async (req, res) => {
+  const { rows } = await query('SELECT username, avatar_url FROM users ORDER BY LOWER(username)');
+  res.set('Cache-Control', 'private, max-age=60');
+  res.json(rows.map((r) => ({ name: r.username, avatar: r.avatar_url })));
 });
 
 router.get('/u/:username', requireLogin, async (req, res) => {

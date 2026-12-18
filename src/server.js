@@ -25,6 +25,7 @@ app.disable('x-powered-by');
 app.locals.siteName = config.siteName;
 app.locals.discordUrl = config.discordUrl;
 app.locals.formatText = helpers.formatText;
+app.locals.highlight = helpers.highlight;
 app.locals.timeAgo = helpers.timeAgo;
 app.locals.REACTIONS = helpers.REACTIONS;
 app.locals.rankClass = helpers.rankClass;

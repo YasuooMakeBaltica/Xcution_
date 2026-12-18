@@ -6,6 +6,6 @@
       <% if (rank) { %><span class="tag <%= rankClass(rank) %>"><%= rank %></span><% } %>
       <% if (admin) { %><span class="tag tag-admin">Admin</span><% } %>
     </span>
-    <time datetime="<%= new Date(when).toISOString() %>" title="<%= new Date(when).toUTCString() %>"><%= timeAgo(when) %></time>
+    <span class="byline-when"><time datetime="<%= new Date(when).toISOString() %>" title="<%= new Date(when).toUTCString() %>"><%= timeAgo(when) %></time><% if (locals.edited) { %> · <span class="edited" title="Edited <%= new Date(edited).toUTCString() %>">edited</span><% } %></span>
   </div>
 </div>

@@ -1,0 +1,21 @@
+<%- include('partials/header') %>
+<div class="page-head">
+  <h1>Edit post</h1>
+</div>
+<section class="card">
+  <form method="post" action="/posts/<%= post.id %>/edit">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label><span class="label-text">Title</span>
+      <input name="title" value="<%= form.title %>" required maxlength="150" autofocus>
+    </label>
+    <label><span class="label-text">Text</span>
+      <textarea name="body" rows="10" maxlength="20000" data-mention><%= form.body %></textarea>
+      <small>Pictures and videos stay as they are<%= post.media_count ? ` (${post.media_count} attached)` : '' %>. The post will say it was edited.</small>
+    </label>
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="/posts/<%= post.id %>">Cancel</a>
+      <button class="btn">Save changes</button>
+    </div>
+  </form>
+</section>
+<%- include('partials/footer') %>

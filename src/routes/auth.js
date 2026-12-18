@@ -5,6 +5,7 @@ const config = require('../config');
 const { flash, tooManyAttempts, recordFailure, clearFailures } = require('../middleware');
 const { normalizeInviteCode, safeEqual, safeNext, validatePassword } = require('../helpers');
 const hub = require('../chat-hub');
+const members = require('../members');
 
 const router = express.Router();
 
@@ -92,6 +93,7 @@ router.post('/signup', async (req, res) => {
   }
 
   if (result.error) return fail(result.error);
+  members.forget();
 
   await startSession(req, result.userId);
   flash(req, 'success', result.admin ? `Welcome, ${username}. You're an admin.` : `Welcome to ${config.siteName}, ${username}!`);

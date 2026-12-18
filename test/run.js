@@ -1,6 +1,6 @@
 // Runs the automated tests in a real browser against a real (test) database.
 //   npm test                 everything
-//   npm test -- site app     just some groups (site, app, security)
+//   npm test -- site app     just some groups (site, app, posts, security)
 // Needs: a Postgres database only for tests (TEST_DATABASE_URL, its name must
 // contain "test") and Playwright's Chromium (npx playwright install chromium).
 require('dotenv').config({ quiet: true }); // TEST_DATABASE_URL can live in .env
@@ -13,6 +13,7 @@ const h = require('./harness');
 const GROUPS = [
   { name: 'site', suites: ['site', 'backup'] },
   { name: 'app', suites: ['app'] },
+  { name: 'posts', suites: ['posts'] },
   { name: 'security', suites: ['security'] },
 ];
 
@@ -52,6 +53,9 @@ async function main() {
           } catch (err) {
             check(false, `${suite} checks stopped early: ${err.stack || err.message}`);
             break; // later suites in the group depend on this one
+          } finally {
+            // Close the suite's pages, so open chats stop changing the data.
+            await Promise.all(browser.contexts().map((c) => c.close()));
           }
         }
       } finally {

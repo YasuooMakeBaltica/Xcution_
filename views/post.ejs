@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <article class="card post-full">
   <div class="post-top">
-    <%- include('partials/byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at }) %>
+    <%- include('partials/byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at, edited: post.edited_at }) %>
     <div class="post-actions">
       <% if (post.pinned_at) { %><span class="pin-badge">📌 Pinned</span><% } %>
       <% if (user.is_admin) { %>
@@ -11,6 +11,7 @@
           <button class="link"><%= post.pinned_at ? 'Unpin' : 'Pin to top' %></button>
         </form>
       <% } %>
+      <% if (user.id === post.user_id) { %><a class="link" href="/posts/<%= post.id %>/edit">Edit</a><% } %>
       <% if (user.id === post.user_id || user.is_admin) { %>
         <form method="post" action="/posts/<%= post.id %>/delete" class="inline" data-confirm="Delete this post for good?">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -39,21 +40,34 @@
   <h2>Comments (<%= comments.length %>)</h2>
   <% if (!comments.length) { %><p class="muted">No comments yet. Say something.</p><% } %>
   <% comments.forEach(function (c) { %>
-    <div class="comment">
-      <%- include('partials/byline', { name: c.username, rank: c.author_rank, admin: c.author_admin, avatar: c.author_avatar, when: c.created_at }) %>
+    <div class="comment" id="comment-<%= c.id %>">
+      <%- include('partials/byline', { name: c.username, rank: c.author_rank, admin: c.author_admin, avatar: c.author_avatar, when: c.created_at, edited: c.edited_at }) %>
       <div class="body"><%- formatText(c.body) %></div>
       <% if (user.id === c.user_id || user.is_admin) { %>
-        <form method="post" action="/comments/<%= c.id %>/delete" class="comment-delete" data-confirm="Delete this comment?">
-          <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <button class="link danger">Delete</button>
-        </form>
+        <div class="comment-tools">
+          <% if (user.id === c.user_id) { %>
+            <details class="comment-edit">
+              <summary><span class="when-closed">Edit</span><span class="when-open">Cancel</span></summary>
+              <form method="post" action="/comments/<%= c.id %>/edit">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <label class="sr-only" for="edit-<%= c.id %>">Edit your comment</label>
+                <textarea id="edit-<%= c.id %>" name="body" rows="3" maxlength="2000" required data-mention><%= c.body %></textarea>
+                <button class="btn btn-small">Save</button>
+              </form>
+            </details>
+          <% } %>
+          <form method="post" action="/comments/<%= c.id %>/delete" class="inline" data-confirm="Delete this comment?">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="link danger">Delete</button>
+          </form>
+        </div>
       <% } %>
     </div>
   <% }) %>
   <form method="post" action="/posts/<%= post.id %>/comments" class="comment-form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label class="sr-only" for="comment-body">Write a comment</label>
-    <textarea id="comment-body" name="body" rows="3" maxlength="2000" required placeholder="Write a comment…"></textarea>
+    <textarea id="comment-body" name="body" rows="3" maxlength="2000" required placeholder="Write a comment… (type @ to mention someone)" data-mention></textarea>
     <button class="btn btn-small">Comment</button>
   </form>
 </section>

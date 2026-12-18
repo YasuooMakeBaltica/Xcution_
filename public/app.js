@@ -62,6 +62,98 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// ---- @mention suggestions while typing posts and comments ----
+let memberList = null;
+function loadMembers() {
+  if (!memberList) {
+    memberList = fetch('/members.json', { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : []))
+      .catch(() => []);
+  }
+  return memberList;
+}
+
+// Shows matching names under the box after "@" is typed. Arrow keys and
+// Enter/Tab pick one, Escape closes the list.
+function setUpMentions(area, getMembers) {
+  const wrap = document.createElement('div');
+  wrap.className = 'mention-wrap';
+  area.parentNode.insertBefore(wrap, area);
+  wrap.appendChild(area);
+  const list = document.createElement('ul');
+  list.className = 'mention-list';
+  list.setAttribute('role', 'listbox');
+  list.hidden = true;
+  wrap.appendChild(list);
+  let matches = [];
+  let active = 0;
+  let start = -1;
+
+  const close = () => {
+    list.hidden = true;
+    matches = [];
+  };
+  const pick = (i) => {
+    const m = matches[i];
+    if (!m) return;
+    const insert = `@${m.name} `;
+    area.value = area.value.slice(0, start) + insert + area.value.slice(area.selectionStart);
+    area.selectionStart = area.selectionEnd = start + insert.length;
+    close();
+    area.focus();
+  };
+  const render = () => {
+    list.replaceChildren(...matches.map((m, i) => {
+      const item = document.createElement('li');
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(i === active));
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.textContent = `@${m.name}`;
+      // mousedown, so the text box keeps its focus and caret
+      button.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        pick(i);
+      });
+      item.append(button);
+      return item;
+    }));
+    list.hidden = !matches.length;
+  };
+
+  area.addEventListener('input', async () => {
+    const members = await getMembers();
+    const upToCaret = area.value.slice(0, area.selectionStart);
+    const m = /(^|[^A-Za-z0-9_.@/-])@([A-Za-z0-9_.-]{0,20})$/.exec(upToCaret);
+    if (!m) return close();
+    start = upToCaret.length - m[2].length - 1;
+    const typed = m[2].toLowerCase();
+    const first = members.filter((x) => x.name.toLowerCase().startsWith(typed));
+    const inside = members.filter((x) => !x.name.toLowerCase().startsWith(typed) && x.name.toLowerCase().includes(typed));
+    matches = first.concat(inside).slice(0, 6);
+    active = 0;
+    render();
+  });
+  area.addEventListener('keydown', (e) => {
+    if (list.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      active = (active + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length;
+      render();
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      e.stopImmediatePropagation(); // so Enter doesn't also send a chat message
+      pick(active);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
+  });
+  area.addEventListener('blur', () => setTimeout(close, 150));
+}
+document.querySelectorAll('textarea[data-mention]').forEach((area) => setUpMentions(area, loadMembers));
+
 // ---- Image lightbox on post pages ----
 document.addEventListener('click', (e) => {
   const img = e.target.closest('img[data-lightbox]');

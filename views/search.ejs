@@ -1,0 +1,47 @@
+<%- include('partials/header') %>
+<div class="page-head">
+  <h1>Search</h1>
+</div>
+<form class="search-form card" method="get" action="/search" role="search">
+  <label class="sr-only" for="search-q">Search posts and members</label>
+  <input id="search-q" type="search" name="q" value="<%= q %>" placeholder="Search posts and members" maxlength="100" autofocus>
+  <button class="btn">Search</button>
+</form>
+<% if (q && q.length < 2) { %>
+  <p class="muted">Type at least 2 characters.</p>
+<% } else if (q) { %>
+  <% if (!members.length && !posts.length) { %>
+    <div class="card empty">
+      <h2>Nothing found</h2>
+      <p class="muted">No posts or members match “<%= q %>”.</p>
+    </div>
+  <% } %>
+  <% if (members.length) { %>
+    <h2 class="section-title">Members</h2>
+    <ul class="member-results card">
+      <% members.forEach(function (m) { %>
+        <li>
+          <a href="/u/<%= encodeURIComponent(m.username) %>">
+            <%- include('partials/avatar', { name: m.username, url: m.avatar_url, size: 'sm' }) %>
+            <span class="member-name"><%- highlight(m.username, q) %></span>
+            <% if (m.rank) { %><span class="tag <%= rankClass(m.rank) %>"><%= m.rank %></span><% } %>
+            <% if (m.is_admin) { %><span class="tag tag-admin">Admin</span><% } %>
+          </a>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+  <% if (posts.length) { %>
+    <h2 class="section-title">Posts<% if (posts.length === 30) { %> <small class="muted">(newest 30)</small><% } %></h2>
+    <div class="post-results">
+      <% posts.forEach(function (p) { %>
+        <a class="card post-result" href="/posts/<%= p.id %>">
+          <strong class="post-result-title"><%- p.titleHtml %></strong>
+          <% if (p.snippetHtml) { %><span class="post-result-text"><%- p.snippetHtml %></span><% } %>
+          <span class="post-result-meta"><%= p.username %> · <%= timeAgo(p.created_at) %> · 💬 <%= p.comment_count %></span>
+        </a>
+      <% }) %>
+    </div>
+  <% } %>
+<% } %>
+<%- include('partials/footer') %>

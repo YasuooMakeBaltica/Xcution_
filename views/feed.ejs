@@ -1,6 +1,10 @@
 <%- include('partials/header') %>
 <div class="page-head">
   <h1>Feed</h1>
+  <form class="search-mini" method="get" action="/search" role="search">
+    <label class="sr-only" for="feed-search">Search posts and members</label>
+    <input id="feed-search" type="search" name="q" placeholder="Search posts and members" maxlength="100">
+  </form>
 </div>
 <% if (!posts.length) { %>
   <div class="card empty">
