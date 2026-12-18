@@ -361,7 +361,6 @@ th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--bor
 th { font-size: .78rem; font-weight: 600; color: var(--muted); }
 tr.dim td { color: var(--muted); }
 td.actions { white-space: nowrap; text-align: right; }
-td.nowrap { white-space: nowrap; }
 td.actions form + form { margin-left: 14px; }
 td .who { display: flex; align-items: center; gap: 8px; }
 .rank-form { display: flex; gap: 6px; }

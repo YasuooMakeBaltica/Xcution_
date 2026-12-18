@@ -83,7 +83,7 @@
             </form>
           </td>
           <td><%= m.post_count %></td>
-          <td class="nowrap"><%= timeAgo(m.created_at) %></td>
+          <td><%= timeAgo(m.created_at) %></td>
           <td class="actions">
             <form method="post" action="/admin/members/<%= m.id %>/role" class="inline"
                   data-confirm="<%= m.is_admin ? 'Remove admin from ' + m.username + '?' : 'Make ' + m.username + ' an admin?' %>">
