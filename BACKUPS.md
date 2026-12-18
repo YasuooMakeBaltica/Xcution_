@@ -38,5 +38,6 @@ Saved restore points:
 | When | Version | Download |
 |---|---|---|
 | Dec 18, 2026, before the overnight update (calls, chat and post upgrades) | `c13c343` | [zip](https://github.com/YasuooMakeBaltica/Xcution_/archive/c13c343911655dd6d882de4f85d87c48f2e0f0df.zip) |
+| Dec 19, 2026, after the overnight update (calls, chat and post upgrades, phone tab bar) | `07947fc` | [zip](https://github.com/YasuooMakeBaltica/Xcution_/archive/07947fc172eee61f9ca34f4e784194978805576d.zip) |
 
 Going back to older code never deletes data. Newer tables and columns are simply ignored by older versions.
