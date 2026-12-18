@@ -16,6 +16,7 @@ const GROUPS = [
   { name: 'posts', suites: ['posts'] },
   { name: 'chat', suites: ['chat'] },
   { name: 'security', suites: ['security'] },
+  { name: 'calls', suites: ['calls'], fakeMedia: true },
 ];
 
 async function main() {
@@ -37,13 +38,22 @@ async function main() {
   const dir = h.makeTempDir();
   const { results, check } = h.tally();
   const started = Date.now();
-  const browser = await chromium.launch();
+  const plainBrowser = await chromium.launch();
+  // The call tests get their own browser with a pretend camera and microphone (a test
+  // pattern and a beep), allowed without asking. The other tests don't need them.
+  let mediaBrowser = null;
+  const browserFor = async (group) => {
+    if (!group.fakeMedia) return plainBrowser;
+    if (!mediaBrowser) mediaBrowser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+    return mediaBrowser;
+  };
 
   try {
     for (const group of groups) {
       await h.resetDatabase(databaseUrl);
       const site = await h.startSite({ databaseUrl, dir });
       const db = new Pool({ connectionString: databaseUrl });
+      const browser = await browserFor(group);
       try {
         for (const suite of group.suites) {
           console.log(`\n${suite}`);
@@ -65,7 +75,8 @@ async function main() {
       }
     }
   } finally {
-    await browser.close();
+    await plainBrowser.close();
+    if (mediaBrowser) await mediaBrowser.close();
   }
 
   const seconds = Math.round((Date.now() - started) / 1000);

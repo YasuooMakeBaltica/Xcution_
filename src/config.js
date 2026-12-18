@@ -44,6 +44,23 @@ if (cloudinaryUrl && /[<>]|\*{3,}/.test(cloudinaryUrl)) {
   fail('CLOUDINARY_URL still has a placeholder or hidden secret in it. Put your real API Secret in (Cloudinary: Settings > API Keys).');
 }
 
+// Calls: how browsers find a way to each other. STUN (free, public) works on
+// most networks. Some (strict office or mobile networks) need a TURN relay,
+// which passes the encrypted call through: set TURN_URL (comma-separated if
+// several), TURN_USERNAME and TURN_CREDENTIAL to use one.
+function iceServers() {
+  const list = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const turn = clean('TURN_URL');
+  if (turn) {
+    list.push({
+      urls: turn.split(',').map((u) => u.trim()).filter(Boolean),
+      username: clean('TURN_USERNAME'),
+      credential: clean('TURN_CREDENTIAL'),
+    });
+  }
+  return list;
+}
+
 const config = {
   isProd,
   port: Number(process.env.PORT) || 3000,
@@ -68,6 +85,7 @@ const config = {
   maxFilesPerMessage: 4,
   maxEncryptedBytes: 10 * 1024 * 1024, // Cloudinary free plan limit for raw files
   maxAvatarBytes: 5 * 1024 * 1024,
+  iceServers: iceServers(),
 };
 
 module.exports = config;

@@ -4,6 +4,7 @@ const config = require('../config');
 const storage = require('../storage');
 const chats = require('../chats');
 const hub = require('../chat-hub');
+const calls = require('../calls');
 const { flash, requireLogin, csrfValid, rateLimit } = require('../middleware');
 const { uploader, cleanupTemp } = require('../uploads');
 
@@ -36,6 +37,11 @@ function cleanEnvelope(value, maxLength) {
   } catch {
     return null;
   }
+}
+
+// The random id a page makes for itself (see chat-hub.js).
+function cleanTab(value) {
+  return /^[A-Za-z0-9_-]{8,64}$/.test(String(value || '')) ? String(value) : '';
 }
 
 function cleanName(value) {
@@ -100,6 +106,8 @@ const sendLimit = rateLimit({ max: 12, windowMs: 10 * 1000 });
 const groupLimit = rateLimit({ max: 10, windowMs: 60 * 60 * 1000 });
 const reactLimit = rateLimit({ max: 30, windowMs: 10 * 1000 });
 const typingLimit = rateLimit({ max: 8, windowMs: 10 * 1000 });
+const callLimit = rateLimit({ max: 20, windowMs: 60 * 1000 });
+const signalLimit = rateLimit({ max: 80, windowMs: 10 * 1000 });
 
 // Lets everyone with the chat open know how far someone has read ("Seen by").
 function publishSeen(chat, user, upTo) {
@@ -125,6 +133,8 @@ router.get('/chats', async (req, res) => {
       else if (c.last_encrypted) c.preview = `${who}: Encrypted message`;
       else c.preview = `${who}: ${c.last_body || (c.media_count > 1 ? `${c.media_count} files` : 'Sent a file')}`;
     }
+    const call = calls.get(c.id);
+    c.inCall = call ? call.people.size : 0;
   }
   res.render('chats', { title: 'Chats', chats: list });
 });
@@ -199,6 +209,7 @@ router.get('/chats/:id', async (req, res) => {
     canManage: chats.canManage(chat, req.user),
     canSetKey: chats.canSetKey(chat, req.user),
     keys: await chats.listKeys(chat.id),
+    call: calls.summary(calls.get(chat.id)),
     maxFiles: config.maxFilesPerMessage,
     maxFileMb: config.maxEncryptedBytes / 1024 / 1024,
   });
@@ -216,8 +227,12 @@ router.get('/chats/:id/stream', async (req, res) => {
   });
   res.write('retry: 3000\n\n');
   const csrf = req.session.csrf;
-  const stop = hub.join(chat.id, { res, userId: req.user.id, isAdmin: req.user.is_admin, csrf, sid: req.sessionID });
+  const tab = cleanTab(req.query.tab);
+  const stop = hub.join(chat.id, { res, userId: req.user.id, isAdmin: req.user.is_admin, csrf, sid: req.sessionID, tab });
   req.on('close', stop);
+  calls.reconnected(chat.id, req.user.id, tab);
+  hub.send(res, 'call', calls.summary(calls.get(chat.id)));
+  for (const r of calls.ringsFor(req.user.id)) hub.send(res, 'ring', r);
 
   // Catch up on anything sent since the page loaded, or since the connection dropped.
   const since = req.get('last-event-id') !== undefined ? req.get('last-event-id') : req.query.after;
@@ -354,6 +369,117 @@ router.post('/chats/:id/typing', async (req, res) => {
   const chat = await chatFor(req);
   if (!chat) return notFound(req, res);
   if (!typingLimit.hit(req.user.id)) hub.publish(chat.id, 'typing', { u: req.user.id, n: req.user.username }, req.user.id);
+  res.status(204).end();
+});
+
+// ---------- Calls ----------
+// See calls.js. Pages that aren't a chat open /events to hear a call ringing;
+// open chat pages hear it on their own stream.
+
+router.get('/events', requireLogin, (req, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write('retry: 5000\n\n');
+  const stop = hub.join(hub.SITE, {
+    res, userId: req.user.id, isAdmin: req.user.is_admin, csrf: '', sid: req.sessionID, tab: cleanTab(req.query.tab),
+  });
+  req.on('close', stop);
+  for (const r of calls.ringsFor(req.user.id)) hub.send(res, 'ring', r);
+});
+
+function lasted(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'ended the call';
+  if (m < 60) return `ended the call after ${m} minute${m === 1 ? '' : 's'}`;
+  return `ended the call after ${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+// Everyone who can open the chat, except `exceptId`: who a new call rings.
+async function ringList(chat, exceptId) {
+  let sql = 'SELECT id FROM users WHERE id <> $1';
+  const params = [exceptId];
+  if (chat.kind === 'admins') sql += ' AND is_admin';
+  if (chat.kind === 'group') {
+    sql += ' AND id IN (SELECT user_id FROM chat_members WHERE chat_id = $2)';
+    params.push(chat.id);
+  }
+  const { rows } = await query(sql, params);
+  return rows.map((r) => r.id);
+}
+
+router.post('/chats/:id/call/join', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  if (callLimit.hit(req.user.id)) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
+  const tab = cleanTab(req.body.tab);
+  if (!hub.hasTab(chat.id, req.user.id, tab)) {
+    return res.status(409).json({ error: 'Lost the connection to the chat. Refresh the page and try again.' });
+  }
+  if (!chat.key_version) {
+    return res.status(409).json({ error: 'Lock the chat with a passphrase first: calls are encrypted with it.' });
+  }
+  const app = req.app;
+  const result = calls.join(chat, req.user, tab, {
+    cam: req.body.video === '1',
+    // "Rook ended the call after 12 minutes", unless the chat or Rook was deleted meanwhile.
+    onEnd: async (lastUserId, ms) => {
+      const still = await chats.findChat(chat.id);
+      const { rowCount } = await query('SELECT 1 FROM users WHERE id = $1', [lastUserId]);
+      if (still && rowCount) await note(app, still, lastUserId, lasted(ms));
+    },
+  });
+  if (result.error) {
+    return res.status(409).json({ error: `This call is full (${calls.MAX_PEOPLE} people at most).` });
+  }
+  if (result.started) {
+    calls.ring(result.call, await ringList(chat, req.user.id));
+    await note(app, chat, req.user.id, req.body.video === '1' ? 'started a video call' : 'started a call');
+  }
+  res.json({ call: calls.summary(result.call), iceServers: config.iceServers });
+});
+
+// Also sent by the page as it closes (navigator.sendBeacon).
+router.post('/chats/:id/call/leave', (req, res) => {
+  const id = toId(req.params.id);
+  if (id) calls.leave(id, req.user.id, cleanTab(req.body.tab));
+  res.status(204).end();
+});
+
+router.post('/chats/:id/call/decline', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  calls.decline(chat.id, req.user);
+  res.status(204).end();
+});
+
+// Microphone and camera on or off, so the others can show it.
+router.post('/chats/:id/call/state', (req, res) => {
+  const id = toId(req.params.id);
+  if (signalLimit.hit(req.user.id)) return res.status(429).json({ error: 'Slow down a little.' });
+  const ok = id && calls.setState(id, req.user.id, cleanTab(req.body.tab), { mic: req.body.mic === '1', cam: req.body.cam === '1' });
+  res.status(ok ? 204 : 409).end();
+});
+
+// Passes an encrypted setup message to one other person in the call.
+router.post('/chats/:id/call/signal', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  if (signalLimit.hit(req.user.id)) return res.status(429).json({ error: 'Slow down a little.' });
+  if (!calls.participant(chat.id, req.user.id, cleanTab(req.body.tab))) {
+    return res.status(409).json({ error: "You're not in this call." });
+  }
+  const to = calls.participant(chat.id, toId(req.body.to));
+  if (!to || to.u === req.user.id) return res.status(404).json({ error: "They're not in this call." });
+  if (!chat.key_version || toId(req.body.kv) !== chat.key_version) {
+    return res.status(409).json({ error: 'The chat passphrase was changed. Refresh the page and enter the new one.' });
+  }
+  const body = cleanEnvelope(req.body.body, 60000);
+  if (!body) return res.status(400).json({ error: 'Call setup has to be encrypted in the browser.' });
+  hub.sendToTab(chat.id, to.u, to.tab, 'signal', { from: req.user.id, kv: chat.key_version, body });
   res.status(204).end();
 });
 

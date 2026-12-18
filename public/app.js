@@ -531,6 +531,7 @@ function setUpChat(chat) {
   let current = Number(chat.dataset.kv) || 0;
   const unlocked = new Map();
   let screen = null; // which lock screen is showing, if any
+  let calls = null; // voice and video calls (call.js), once the live stream is open
   let unlockTarget = 0;
 
   // Fill the screen below the top bar.
@@ -567,6 +568,7 @@ function setUpChat(chat) {
     scroller.hidden = Boolean(which);
     const ready = !which && !viewingHistory && current && unlocked.has(current);
     form.hidden = !ready;
+    if (calls) calls.setReady(ready);
     for (const el of [input, fileInput, sendButton]) el.disabled = !ready;
     if (which) {
       newBelow.hidden = true;
@@ -1129,7 +1131,17 @@ function setUpChat(chat) {
   // ---------- Live updates ----------
   // The browser reconnects by itself and the server sends what was missed.
   if (!viewingHistory && 'EventSource' in window) {
-    const stream = new EventSource(`/chats/${chatId}/stream?after=${lastId()}`);
+    const tab = window.XCCall ? `&tab=${window.XCCall.tab}` : '';
+    const stream = new EventSource(`/chats/${chatId}/stream?after=${lastId()}${tab}`);
+    if (window.XCCall) {
+      calls = window.XCCall.attach({
+        chat,
+        stream,
+        showError,
+        key: () => (current && unlocked.has(current) ? { v: current, key: unlocked.get(current) } : null),
+        keyFor: (v) => unlocked.get(v) || null,
+      });
+    }
     stream.addEventListener('msg', (e) => {
       const html = JSON.parse(e.data).html;
       addMessage(html);
@@ -1159,8 +1171,13 @@ function setUpChat(chat) {
       if (k.v > current) current = k.v;
       if (screen !== setupForm) refresh();
     });
+    // A page the browser keeps in its back/forward cache lets go of its connection;
+    // if it comes back, it reloads to catch up.
+    window.addEventListener('pagehide', () => stream.close());
+    window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); });
     stream.addEventListener('gone', (e) => {
       stream.close();
+      if (calls) calls.hangUp(false);
       showError(`${JSON.parse(e.data).reason} Taking you back to your chats…`);
       form.querySelectorAll('textarea, button, input').forEach((el) => { el.disabled = true; });
       setTimeout(() => { window.location.href = '/chats'; }, 2500);

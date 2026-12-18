@@ -6,6 +6,7 @@ const storage = require('../storage');
 const { deleteMediaFiles } = require('./posts');
 const chats = require('../chats');
 const hub = require('../chat-hub');
+const calls = require('../calls');
 const os = require('os');
 const fs = require('fs/promises');
 const bcrypt = require('bcryptjs');
@@ -159,6 +160,7 @@ router.post('/restore', (req, res, next) => backupUpload(req, res, (err) => {
       flash(req, 'error', `That backup couldn't be loaded, so nothing was changed. (${err.userMessage || err.message})`);
       return res.redirect('/admin#backup');
     }
+    calls.forgetAll();
     hub.kickAll();
     members.forget();
     console.log(`Backup from ${data.createdAt} restored by ${req.user.username}.`);

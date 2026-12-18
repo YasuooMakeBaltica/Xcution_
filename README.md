@@ -49,6 +49,15 @@ Once they're in, they can post text, images and videos, comment on each other's 
     "X added Y" notes. Members can still screenshot, so only add people you trust.
   - encrypted files are stored as Cloudinary "raw" files, which the free plan caps at 10 MB each
   - chats need JavaScript to read and send messages
+- **Voice and video calls** in any chat, up to 5 people:
+  - the phone and camera buttons at the top of a chat start one; it rings the group on every page of the site
+    they have open (Public and Admins calls show a quiet popup instead of ringing)
+  - mute, camera on/off mid-call, "Bigger" to fill the chat box, a ring around whoever is talking
+  - browsers connect straight to each other (WebRTC), so sound and video never pass through the site.
+    The setup messages that do go through the site are encrypted with the chat passphrase first,
+    so the site can't listen in or redirect a call.
+  - leaving the chat page leaves the call; the chat notes when a call started and ended
+  - on a few strict networks people can't connect without a relay, see [Calls on every network](#calls-on-every-network-optional)
 - **Pinned posts:** admins pin announcements to the top of the feed (they get a 📌 Pinned label)
 - **Profiles** at `/u/<username>`: profile picture, bio (up to 300 characters), rank, post and comment counts
 - Members can delete their own posts and comments. Admins can delete anyone's.
@@ -59,7 +68,7 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - forms are protected against cross-site request forgery (CSRF)
   - repeated wrong logins, wrong current passwords and made-up invite codes are rate-limited
   - floods are slowed down: posts (10 per 10 minutes), comments (30 per 5 minutes), new groups (10 per hour),
-    chat messages (12 per 10 seconds), reactions (30 per 10 seconds) and open chat tabs (12 per member)
+    chat messages (12 per 10 seconds), reactions (30 per 10 seconds), call setup messages and open chat tabs (12 per member)
   - changing your password logs out your other devices, and removing a member logs them out everywhere
   - logging out closes that device's open chats; logged-out visitors only get a 1-day session
   - after logging in you're only ever sent to a page on this site
@@ -134,6 +143,16 @@ Running all month uses about 744 of the 750 free hours Render gives each workspa
 3. Edit the bottom of `docs/index.html` and fill in `MEMBERS_URL` (your Render URL) and `DISCORD_URL`.
    Until `MEMBERS_URL` is set, the page shows "Members area coming soon" and the buttons stay hidden.
 
+### Calls on every network (optional)
+Calls work out of the box on most home Wi-Fi and phone networks. Some strict networks (offices, schools, a few
+mobile carriers) block direct connections; people there see "Couldn't connect". A **TURN relay** fixes that: it passes
+the call along, still encrypted, so it can't listen in either. Free ones exist (for example Metered's Open Relay or
+Cloudflare's TURN service). Once you have one, add these in Render under **Environment**:
+- `TURN_URL`: the relay address, e.g. `turn:relay.example.com:443?transport=tcp` (several can be separated by commas)
+- `TURN_USERNAME` and `TURN_CREDENTIAL`: the login it gives you
+
+Members' browsers need these to use the relay, so anyone logged in could see them. Use a relay account made just for this site.
+
 ## Running it on your own computer
 
 You need Node.js 20+ and a Postgres database (a free Neon one works fine).
@@ -150,7 +169,7 @@ Without `CLOUDINARY_URL`, uploads are saved in the local `uploads/` folder. Only
 
 `npm test` clicks through the whole site in a real (hidden) browser: sign-up and invite codes, posts, ranks,
 profiles, editing, mentions, search, encrypted chats and groups, backups, the installable app and the security rules.
-About 310 checks, a minute or two.
+About 355 checks, a minute or two.
 
 It needs a separate, empty Postgres database **only for tests**, because the tests wipe it each time.
 Its name must contain `test`:
@@ -158,7 +177,7 @@ Its name must contain `test`:
 ```bash
 npx playwright install chromium   # once, downloads the test browser
 TEST_DATABASE_URL=postgres://user:password@localhost:5432/xcution_test npm test
-npm test -- security              # just one group: site, app, posts, chat or security
+npm test -- security              # just one group: site, app, posts, chat, calls or security
 ```
 
 You can also put `TEST_DATABASE_URL` in your `.env` file instead of typing it each time.
@@ -175,8 +194,10 @@ src/members.js         member names for @mentions (cached for 30 seconds)
 src/routes/admin.js    invite codes, ranks and member management
 src/routes/chats.js    chat pages, sending, live updates, group settings
 src/chats.js           chat data and who-can-do-what rules
-src/chat-hub.js        keeps track of open chat pages and pushes new messages to them
+src/chat-hub.js        keeps track of open pages and pushes new messages and ringing calls to them
+src/calls.js           who is in which call; passes on the (encrypted) call setup messages
 public/lock.js         chat encryption in the browser (passphrase keys, scrambling, key storage)
+public/call.js         calls in the browser (connections, mic, camera) and the ringing popup
 src/service-worker.js  makes the site installable and shows the offline page (served at /sw.js)
 src/backup.js          database backups (download and restore); scripts/ has npm run backup / restore
 public/manifest.webmanifest  app name, colors and home-screen icons (public/icons/)

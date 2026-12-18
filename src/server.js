@@ -71,7 +71,7 @@ const OFFLINE_VIEW = path.join(__dirname, '..', 'views', 'offline.ejs');
 let serviceWorker = null;
 function buildServiceWorker() {
   const asset = app.locals.asset;
-  const files = [asset('style.css'), asset('app.js'), asset('lock.js'), asset('favicon.svg'),
+  const files = [asset('style.css'), asset('app.js'), asset('lock.js'), asset('call.js'), asset('favicon.svg'),
     '/fonts/stencil-900.woff2', '/fonts/display-800.woff2', '/icons/icon-192.png'];
   const version = crypto.createHash('sha256')
     .update(files.join('|')).update(fs.readFileSync(OFFLINE_VIEW))

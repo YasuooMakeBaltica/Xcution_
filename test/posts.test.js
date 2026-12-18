@@ -101,7 +101,8 @@ module.exports = async function postTests({ base, browser, check, fixture }) {
   check(await body.locator('a.mention-me').count() === 0, 'nobody is highlighted for the writer');
   await rook.goto(mentionUrl);
   check(await rook.locator('.post-full .body a.mention-me[href="/u/Rook"]').count() === 1, 'the person mentioned sees their name highlighted');
-  await rook.fill('.comment-form textarea', 'thanks @Boss');
+  // (Not ending on the name: typing "@Boss" opens the suggestions, which could catch the click.)
+  await rook.fill('.comment-form textarea', 'thanks @Boss for this');
   await rook.click('.comment-form button');
   await rook.waitForURL('**#comments');
   check(await rook.locator('.comment .body a.mention[href="/u/Boss"]').count() === 1, 'mentions work in comments');

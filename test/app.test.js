@@ -40,7 +40,7 @@ module.exports = async function appTests({ base, browser, check }) {
     return out;
   });
   check(saved.includes('/offline') && saved.some(u => u.startsWith('/style.css?v=')) && saved.some(u => u.startsWith('/app.js?v=')), 'offline page + styles + scripts cached');
-  check(saved.every(u => u === '/offline' || /^\/(style\.css|app\.js|lock\.js|favicon\.svg)\?v=|^\/fonts\/|^\/icons\//.test(u)), 'no pages, posts or chats cached');
+  check(saved.every(u => u === '/offline' || /^\/(style\.css|app\.js|lock\.js|call\.js|favicon\.svg)\?v=|^\/fonts\/|^\/icons\//.test(u)), 'no pages, posts or chats cached');
 
   // Android: the button and pop-up download the app file.
   check(await page.locator('nav [data-install]').isVisible(), 'install button shows on Android');
