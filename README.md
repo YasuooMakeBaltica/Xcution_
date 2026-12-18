@@ -79,7 +79,10 @@ cards fade in as you scroll, and reactions pop when you tap them.
 | Public landing page | GitHub Pages (`docs/` folder) | Free |
 
 Render's free plan wipes its disk on every restart, so nothing is stored there. Everything lives in Neon and Cloudinary.
-Free Render apps go to sleep after about 15 minutes with no visitors. The first visit after that takes 30–60 seconds while the app wakes up.
+Free Render apps go to sleep after about 15 minutes with no visitors, and the first visit after that takes 30–60 seconds.
+To avoid that, the site visits itself every 10 minutes on Render (using the `RENDER_EXTERNAL_URL` Render provides), so it stays awake.
+Running all month uses about 744 of the 750 free hours Render gives each workspace, so keep it as your only free Render service
+(or set `KEEP_AWAKE=off` to let it sleep again).
 
 ## Setup (one time, about 15 minutes)
 

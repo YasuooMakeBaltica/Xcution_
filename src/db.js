@@ -3,8 +3,13 @@ const config = require('./config');
 
 const needsSsl = /sslmode=require|neon\.tech|render\.com/.test(config.databaseUrl);
 
+// Neon's connection string ends in sslmode=require, which pg already treats as
+// verify-full (checking the server's certificate) and warns about on every
+// start. Saying verify-full outright keeps the same secure behaviour, minus the warning.
+const connectionString = config.databaseUrl.replace(/([?&]sslmode=)(prefer|require|verify-ca)(?=&|$)/, '$1verify-full');
+
 const pool = new Pool({
-  connectionString: config.databaseUrl,
+  connectionString,
   ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
   max: 5,
 });

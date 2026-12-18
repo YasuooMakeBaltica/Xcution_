@@ -149,12 +149,25 @@ async function dropLostLocalAvatars() {
   if (rowCount) console.log(`Cleared ${rowCount} profile picture(s) saved before Cloudinary was set up. Those members can upload them again.`);
 }
 
+// Render's free plan puts the site to sleep after 15 minutes without visitors,
+// and waking it up takes up to a minute. Visiting ourselves every 10 minutes
+// keeps it awake. Render sets RENDER_EXTERNAL_URL; set KEEP_AWAKE=off to stop it.
+function keepAwake() {
+  if (!config.keepAwakeUrl) return;
+  const url = new URL('/healthz', config.keepAwakeUrl);
+  setInterval(() => {
+    fetch(url, { signal: AbortSignal.timeout(30000) }).catch(() => {});
+  }, 10 * 60 * 1000).unref();
+  console.log(`Keeping the site awake: visiting ${url.origin} every 10 minutes.`);
+}
+
 migrate()
   .then(dropLostLocalAvatars)
   .then(() => {
     app.listen(config.port, () => {
       console.log(`${config.siteName} running on port ${config.port}`);
       console.log(`Media storage: ${config.cloudinaryEnabled ? 'Cloudinary' : 'local ./uploads (dev only)'}`);
+      keepAwake();
     });
   })
   .catch((err) => {
