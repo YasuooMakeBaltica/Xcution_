@@ -23,7 +23,7 @@ function startSession(req, userId) {
 
 router.get('/signup', (req, res) => {
   if (req.user) return res.redirect('/');
-  res.render('signup', { title: 'Join', form: {} });
+  res.render('signup', { title: 'Join', form: {}, next: safeNext(req.query.next) });
 });
 
 router.post('/signup', async (req, res) => {
@@ -31,7 +31,8 @@ router.post('/signup', async (req, res) => {
   const password = req.body.password;
   const code = normalizeInviteCode(req.body.invite);
   const form = { username, invite: req.body.invite || '' };
-  const fail = (message) => res.status(400).render('signup', { title: 'Join', form, error: message });
+  const next = safeNext(req.body.next);
+  const fail = (message) => res.status(400).render('signup', { title: 'Join', form, next, error: message });
 
   if (!USERNAME_RE.test(username)) return fail('Username must be 3–20 characters: letters, numbers, _ . or -');
   const pwError = validatePassword(password);
@@ -77,7 +78,7 @@ router.post('/signup', async (req, res) => {
 
   await startSession(req, result.userId);
   flash(req, 'success', result.admin ? `Welcome, ${username}. You're an admin.` : `Welcome to ${config.siteName}, ${username}!`);
-  res.redirect('/');
+  res.redirect(next);
 });
 
 router.get('/login', (req, res) => {
@@ -109,7 +110,7 @@ router.post('/login', async (req, res) => {
 router.post('/logout', (req, res) => {
   req.session.destroy(() => {
     res.clearCookie('xc.sid');
-    res.redirect('/login');
+    res.redirect('/signup');
   });
 });
 

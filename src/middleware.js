@@ -26,13 +26,20 @@ function flash(req, type, message) {
   req.session.flash = { type, message };
 }
 
+// Logged-out visitors land on the sign-up page. A deep link is remembered so
+// members can use "Log in" there and come straight back to it.
+function toSignup(req, res) {
+  const url = req.originalUrl;
+  res.redirect(url === '/' ? '/signup' : '/signup?next=' + encodeURIComponent(url));
+}
+
 function requireLogin(req, res, next) {
-  if (!req.user) return res.redirect('/login?next=' + encodeURIComponent(req.originalUrl));
+  if (!req.user) return toSignup(req, res);
   next();
 }
 
 function requireAdmin(req, res, next) {
-  if (!req.user) return res.redirect('/login');
+  if (!req.user) return toSignup(req, res);
   if (!req.user.is_admin) return res.status(403).render('error', { title: 'Forbidden', message: 'Admins only.' });
   next();
 }
