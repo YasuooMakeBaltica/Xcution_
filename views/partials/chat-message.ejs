@@ -37,7 +37,7 @@
       <div class="msg-media<%= m.media.length > 1 ? ' msg-media-many' : '' %>">
         <% m.media.forEach(function (f) { %>
           <% if (f.kind === 'image') { %>
-            <img src="<%= f.url %>" alt="Picture from <%= m.username %>" loading="lazy" data-lightbox>
+            <img src="<%= mediaUrl(f.url) %>" alt="Picture from <%= m.username %>" loading="lazy" data-lightbox>
           <% } else { %>
             <video src="<%= f.url %>" controls preload="metadata" playsinline></video>
           <% } %>

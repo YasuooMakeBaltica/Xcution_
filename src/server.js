@@ -27,6 +27,7 @@ app.locals.discordUrl = config.discordUrl;
 app.locals.formatText = helpers.formatText;
 app.locals.highlight = helpers.highlight;
 app.locals.timeAgo = helpers.timeAgo;
+app.locals.mediaUrl = helpers.mediaUrl;
 app.locals.REACTIONS = helpers.REACTIONS;
 app.locals.rankClass = helpers.rankClass;
 

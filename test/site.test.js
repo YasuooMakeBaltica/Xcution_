@@ -227,6 +227,30 @@ module.exports = async function siteTests({ base, db, browser, check, dir, fixtu
   await skull.setInputFiles('.composer input[type=file]', path.join(dir, 'big.mp4')); await skull.click('.composer .send');
   check((await skull.locator('.chat-error').textContent()).includes('10 MB'), 'files over 10 MB blocked in encrypted chats');
   await skull.click('#chat-preview .clear-files');
+  // A photo over 10 MB is made smaller on the phone first, so it still goes through.
+  const bigShot = await skull.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 2400; c.height = 2400;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 2400, 2400);
+    grad.addColorStop(0, '#203040'); grad.addColorStop(1, '#c0a080');
+    g.fillStyle = grad; g.fillRect(0, 0, 2400, 2400);
+    const px = g.getImageData(0, 0, 2400, 2400);
+    for (let i = 0; i < px.data.length; i += 4) px.data[i] = (px.data[i] + Math.random() * 90) | 0;
+    g.putImageData(px, 0, 0);
+    const bytes = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer());
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(out);
+  });
+  fs.writeFileSync(path.join(dir, 'shot.png'), Buffer.from(bigShot, 'base64'));
+  const shotMb = fs.statSync(path.join(dir, 'shot.png')).size / 1048576;
+  await skull.setInputFiles('.composer input[type=file]', path.join(dir, 'shot.png'));
+  await skull.fill('.composer textarea', 'big shot'); await skull.click('.composer .send');
+  await boss.waitForSelector('.msg:has-text("big shot") .msg-media img', { timeout: 15000 }).catch(() => {});
+  await boss.waitForTimeout(300);
+  const shotWidth = await boss.locator('.msg', { hasText: 'big shot' }).locator('img').evaluate((i) => i.naturalWidth).catch(() => 0);
+  check(shotMb > 10 && shotWidth === 2048 && await skull.locator('.chat-error').isHidden(), `a ${shotMb.toFixed(1)} MB photo is shrunk to fit and sent (${shotWidth}px wide)`);
 
   // deleting
   const bossMsgId = await boss.locator('.msg', { hasText: 'yo <b>gang</b>' }).getAttribute('data-id');

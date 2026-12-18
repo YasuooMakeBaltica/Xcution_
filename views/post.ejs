@@ -25,7 +25,7 @@
   <% post.media.forEach(function (m) { %>
     <figure class="media-full">
       <% if (m.kind === 'image') { %>
-        <img src="<%= m.url %>" alt="" loading="lazy" data-lightbox>
+        <img src="<%= mediaUrl(m.url) %>" alt="" loading="lazy" data-lightbox>
       <% } else { %>
         <video src="<%= m.url %>" controls preload="metadata" playsinline></video>
       <% } %>

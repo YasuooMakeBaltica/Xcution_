@@ -4,7 +4,7 @@ const config = require('../config');
 const storage = require('../storage');
 const { flash, requireLogin, requireAdmin, csrfValid, rateLimit } = require('../middleware');
 const { uploader, cleanupTemp } = require('../uploads');
-const { REACTIONS, safeNext, highlight, snippet } = require('../helpers');
+const { REACTIONS, safeNext, highlight, snippet, mediaUrl } = require('../helpers');
 
 const router = express.Router();
 const PAGE_SIZE = 10;
@@ -267,7 +267,7 @@ router.get('/search', requireLogin, async (req, res) => {
 router.get('/members.json', requireLogin, async (req, res) => {
   const { rows } = await query('SELECT username, avatar_url FROM users ORDER BY LOWER(username)');
   res.set('Cache-Control', 'private, max-age=60');
-  res.json(rows.map((r) => ({ name: r.username, avatar: r.avatar_url })));
+  res.json(rows.map((r) => ({ name: r.username, avatar: mediaUrl(r.avatar_url) })));
 });
 
 router.get('/u/:username', requireLogin, async (req, res) => {

@@ -18,6 +18,10 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - images: JPG, PNG, GIF or WEBP, up to 10 MB each
   - videos: MP4, WEBM or MOV, up to 100 MB each
   - click an image to view it full screen
+  - big photos are made smaller on the phone before uploading (2048 pixels on the longest side, profile pictures
+    1024), which is faster on mobile data, lets photos over 10 MB through, and removes hidden details such as
+    where a photo was taken. The same happens to pictures sent in chats, before they're encrypted.
+  - pictures on Cloudinary are sent in the lightest format each browser supports (WebP or AVIF)
 - **Reactions:** 🔥 💀 💯 😂 on every post, toggled instantly
 - **Comments** on every post
 - **Editing:** authors can fix their own posts (title and text) and comments, which then say "edited".
@@ -76,10 +80,13 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - a strict Content Security Policy (CSP) limits what pages can load
 - **Installable app:** members can put the site on their home screen. It then opens full screen with the X icon,
   like any other app, and no app store is needed.
-  - Android: **Install app** (menu bar, pop-up or Account page) downloads the XCUTION app (`XCUTION.apk`).
+  - Android: **Install app** (top bar, pop-up or Account page) downloads the XCUTION app (`XCUTION.apk`).
     Open it and tap Install. Android may ask to allow Chrome to install apps, which is normal outside the Play Store.
     The app shows the live site full screen, so it never needs updating when the site changes (see `android/README.md`)
   - iPhone: in Safari, tap Share, then **Add to Home Screen**
+  - on phones the menu is a tab bar along the bottom (Feed, Chats, Post, Search, You). **You** opens your
+    profile, Account, Admin and Log out. The bar steps aside while you type, and isn't shown inside a chat.
+  - in the app, pull down at the top of a page to refresh it (not while you're writing something)
   - the app stores only the site's look (styles, scripts, fonts, icons) and a "No connection" page on the phone.
     Pages, posts, chats and pictures always come fresh from the server.
 - **Works without JavaScript**, and turns animations off for people who choose "reduce motion" on their device
@@ -169,7 +176,7 @@ Without `CLOUDINARY_URL`, uploads are saved in the local `uploads/` folder. Only
 
 `npm test` clicks through the whole site in a real (hidden) browser: sign-up and invite codes, posts, ranks,
 profiles, editing, mentions, search, encrypted chats and groups, backups, the installable app and the security rules.
-About 355 checks, a minute or two.
+About 380 checks, two or three minutes.
 
 It needs a separate, empty Postgres database **only for tests**, because the tests wipe it each time.
 Its name must contain `test`:

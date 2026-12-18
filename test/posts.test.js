@@ -156,5 +156,82 @@ module.exports = async function postTests({ base, browser, check, fixture }) {
   await outsider.goto(`${base}/search?q=drop`);
   check(outsider.url().includes('/signup'), 'search needs a login');
 
+  // ---------- Big photos are made smaller before they're sent ----------
+  // Made in the browser: a 3000x2000 photo carrying a fake location tag, and a big 2400x2400 PNG.
+  const made = await rook.evaluate(async () => {
+    const draw = (w, h) => {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#203040'); grad.addColorStop(1, '#c0a080');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      const px = g.getImageData(0, 0, w, h);
+      for (let i = 0; i < px.data.length; i += 4) px.data[i] = (px.data[i] + Math.random() * 90) | 0; // noise, so it doesn't compress away
+      g.putImageData(px, 0, 0);
+      return c;
+    };
+    const blobOf = (c, type, q) => new Promise((r) => c.toBlob(r, type, q));
+    const b64 = async (blob) => {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    };
+    const jpg = new Uint8Array(await (await blobOf(draw(3000, 2000), 'image/jpeg', 0.95)).arrayBuffer());
+    // An EXIF block (where phones keep GPS) right after the JPEG start marker.
+    const tag = new TextEncoder().encode('Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0GPS-SECRET-PLACE');
+    const app1 = new Uint8Array(4 + tag.length);
+    app1.set([0xff, 0xe1, (tag.length + 2) >> 8, (tag.length + 2) & 255]);
+    app1.set(tag, 4);
+    const withExif = new Blob([jpg.subarray(0, 2), app1, jpg.subarray(2)], { type: 'image/jpeg' });
+    return { jpg: await b64(withExif), png: await b64(await blobOf(draw(2400, 2400), 'image/png')) };
+  });
+  const fsx = require('fs');
+  const pathx = require('path');
+  const osx = require('os');
+  const tmp = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'xc-photos-'));
+  const bigJpg = pathx.join(tmp, 'holiday.jpg');
+  const bigPng = pathx.join(tmp, 'screen.png');
+  fsx.writeFileSync(bigJpg, Buffer.from(made.jpg, 'base64'));
+  fsx.writeFileSync(bigPng, Buffer.from(made.png, 'base64'));
+  const jpgSize = fsx.statSync(bigJpg).size;
+  const pngSize = fsx.statSync(bigPng).size;
+  check(Buffer.from(made.jpg, 'base64').includes('GPS-SECRET-PLACE') && pngSize > 1.5 * 1024 * 1024, `test photos made (${(jpgSize / 1048576).toFixed(1)} MB JPG with a location tag, ${(pngSize / 1048576).toFixed(1)} MB PNG)`);
+
+  await rook.goto(`${base}/posts/new`);
+  await rook.fill('[name=title]', 'Holiday pics');
+  await rook.setInputFiles('[name=media]', [bigJpg, bigPng, fixture('red.png')]);
+  await rook.waitForFunction(() => [...document.querySelectorAll('#preview figcaption')].some((c) => c.textContent.includes('holiday.jpg')), null, { timeout: 8000 });
+  await rook.click('form button.btn-block'); // straight away: the form waits for the photos
+  await rook.waitForURL(/\/posts\/\d+$/);
+  const stored = await rook.evaluate(async () => Promise.all([...document.querySelectorAll('.media-full img')].map(async (img) => {
+    const blob = await (await fetch(img.src)).blob();
+    const bmp = await createImageBitmap(blob);
+    return { src: img.getAttribute('src'), type: blob.type, w: bmp.width, h: bmp.height, size: blob.size };
+  })));
+  check(stored.length === 3, `all three pictures posted (${stored.length})`);
+  const [sJpg, sPng, sRed] = stored;
+  check(sJpg && sJpg.type === 'image/jpeg' && sJpg.w === 2048 && sJpg.h === 1365 && sJpg.size < jpgSize, `big photo shrunk to 2048px before upload (${sJpg && `${sJpg.w}x${sJpg.h}, ${(sJpg.size / 1048576).toFixed(2)} MB`})`);
+  const jpgBytes = sJpg ? Buffer.from(await (await rook.request.get(base + sJpg.src)).body()) : Buffer.alloc(0);
+  check(jpgBytes.length > 0 && !jpgBytes.includes('GPS-SECRET-PLACE') && !jpgBytes.includes('Exif'), 'hidden location data is gone from the uploaded photo');
+  check(sPng && sPng.type === 'image/webp' && sPng.w === 2048 && sPng.size < pngSize, `big PNG saved smaller as WEBP (${sPng && `${sPng.w}x${sPng.h}, ${(sPng.size / 1048576).toFixed(2)} MB`})`);
+  const redBytes = sRed ? Buffer.from(await (await rook.request.get(base + sRed.src)).body()) : Buffer.alloc(0);
+  check(sRed && sRed.type === 'image/png' && redBytes.equals(fsx.readFileSync(fixture('red.png'))), 'small PNG sent exactly as it was');
+
+  // Profile pictures are made smaller still (1024px).
+  await rook.goto(`${base}/account`);
+  await rook.setInputFiles('[name=avatar]', bigJpg);
+  await rook.click('text=Save profile');
+  await rook.waitForLoadState();
+  const av = await rook.evaluate(async () => {
+    const img = document.querySelector('.nav-user img.avatar');
+    if (!img) return null;
+    const bmp = await createImageBitmap(await (await fetch(img.src)).blob());
+    return [bmp.width, bmp.height];
+  });
+  check(av && av[0] === 1024 && av[1] === 683, `profile picture shrunk to 1024px (${av})`);
+  fsx.rmSync(tmp, { recursive: true, force: true });
+
   check(errors.length === 0, `no browser errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
 };

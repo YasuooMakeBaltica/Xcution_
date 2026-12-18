@@ -124,4 +124,13 @@ function rankClass(rank) {
   return RANK_CLASSES.get(String(rank || '').trim().toLowerCase()) || '';
 }
 
-module.exports = { REACTIONS, RANK_SUGGESTIONS, rankClass, escapeHtml, formatText, highlight, snippet, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext, validatePassword };
+// Pictures stored on Cloudinary are sent in the lightest format each browser
+// understands (WebP/AVIF), at a sensible quality and at most 2000px wide.
+// Videos and scrambled chat files are left exactly as they are.
+const CLOUDINARY_IMAGE = /^(https:\/\/res\.cloudinary\.com\/[^/?#]+\/image\/upload\/)(?![a-z]{1,3}_[^/]*\/)(.+)$/;
+function mediaUrl(url) {
+  const match = CLOUDINARY_IMAGE.exec(String(url || ''));
+  return match ? `${match[1]}f_auto,q_auto,c_limit,w_2000/${match[2]}` : url;
+}
+
+module.exports = { mediaUrl, REACTIONS, RANK_SUGGESTIONS, rankClass, escapeHtml, formatText, highlight, snippet, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext, validatePassword };

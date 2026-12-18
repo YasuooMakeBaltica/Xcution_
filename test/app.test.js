@@ -43,7 +43,7 @@ module.exports = async function appTests({ base, browser, check }) {
   check(saved.every(u => u === '/offline' || /^\/(style\.css|app\.js|lock\.js|call\.js|favicon\.svg)\?v=|^\/fonts\/|^\/icons\//.test(u)), 'no pages, posts or chats cached');
 
   // Android: the button and pop-up download the app file.
-  check(await page.locator('nav [data-install]').isVisible(), 'install button shows on Android');
+  check(await page.locator('.topbar [data-install]').isVisible(), 'install button shows on Android');
   await page.waitForSelector('[data-install-sheet]:not([hidden])', { timeout: 4000 }).catch(() => {});
   const sheet = page.locator('[data-install-sheet]');
   check(await sheet.isVisible(), 'install pop-up appears by itself');
@@ -70,9 +70,46 @@ module.exports = async function appTests({ base, browser, check }) {
   check(await sheet.isHidden(), 'Got it closes the pop-up');
   await page.reload();
   await page.waitForTimeout(1800);
-  check(await sheet.isHidden() && await page.locator('nav [data-install]').isVisible(), 'after downloading: no pop-up again, button stays');
-  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('nav [data-install]')]);
+  check(await sheet.isHidden() && await page.locator('.topbar [data-install]').isVisible(), 'after downloading: no pop-up again, button stays');
+  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('.topbar [data-install]')]);
   check(dl2.suggestedFilename() === 'XCUTION.apk', 'menu-bar button downloads the app too');
+
+  // Phones: the menu is a tab bar along the bottom of the screen.
+  check(await page.locator('.ptr').count() === 0, 'in the browser, its own pull-to-refresh is left alone');
+  const bar = page.locator('nav.nav-in');
+  const vp = page.viewportSize();
+  const barBox = await bar.boundingBox();
+  check(!!barBox && Math.abs(barBox.y + barBox.height - vp.height) < 2 && barBox.width >= vp.width - 1, 'phone menu is a tab bar along the bottom');
+  const tabOrder = await page.evaluate(() => [...document.querySelectorAll('.nav-in > a')].filter((a) => a.getClientRects().length)
+    .sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((a) => [...a.children].filter((el) => el.tagName === 'SPAN' && !el.matches('.avatar, .badge') && el.getClientRects().length).map((el) => el.textContent.trim()).join('')));
+  check(tabOrder.join(',') === 'Feed,Chats,Post,Search,You', `tabs: ${tabOrder.join(', ')}`);
+  check(await page.locator('.nav-in .active').count() === 1 && (await page.locator('.nav-in .active').innerText()).trim() === 'Feed', 'Feed tab marked on the feed');
+  check(await page.locator('.nav-more').isHidden() && await page.locator('.nav-account').isHidden(), 'the rest of the menu is tucked away');
+  await page.click('.nav-you');
+  check(await page.locator('.nav-user').isVisible() && await page.locator('.nav-account').isVisible() && await page.locator('.nav-admin').isVisible() &&
+    await page.locator('.nav-logout button').isVisible() && page.url() === `${base}/`, '"You" opens profile, account, admin and log out');
+  await page.mouse.click(vp.width / 2, 110);
+  check(await page.locator('.nav-more').isHidden(), 'tapping elsewhere closes it');
+  await page.click('.nav-you');
+  await page.keyboard.press('Escape');
+  check(await page.locator('.nav-more').isHidden(), 'Escape closes it');
+  await page.click('.nav-you');
+  await page.click('.nav-account');
+  await page.waitForURL(`${base}/account`);
+  check(await page.locator('.nav-in .nav-you.active').count() === 1, 'account page marks the You tab');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const footBottom = await page.evaluate(() => document.querySelector('.footer').getBoundingClientRect().bottom);
+  check(footBottom <= (await bar.boundingBox()).y + 1, 'nothing hides behind the tab bar at the bottom of a page');
+  await page.goto(`${base}/search`);
+  await page.focus('#search-q');
+  check(await bar.isHidden(), 'tab bar steps aside while typing (room for the keyboard)');
+  await page.locator('#search-q').blur();
+  check(await bar.isVisible(), 'and comes back after');
+  await page.goto(`${base}/chats`);
+  const firstChat = await page.locator('a[href^="/chats/"]:not([href="/chats/new"])').first().getAttribute('href');
+  await page.goto(base + firstChat);
+  check(await bar.isHidden() && await page.locator('.composer, .lock-setup, .lock-unlock').first().count() === 1, 'no tab bar over a chat\'s message box');
+  await page.goto(`${base}/`);
   await page.evaluate(() => localStorage.clear());
 
   // Server side of the app.
@@ -97,14 +134,16 @@ module.exports = async function appTests({ base, browser, check }) {
   const dp = await desk.newPage(); watch(dp);
   await dp.goto(base + '/');
   await dp.waitForTimeout(1800);
-  check(await dp.locator('nav [data-install]').isHidden() && await dp.locator('[data-install-sheet]').isHidden(), 'desktop: no button or pop-up by default');
+  check(await dp.locator('.topbar [data-install]').isHidden() && await dp.locator('[data-install-sheet]').isHidden(), 'desktop: no button or pop-up by default');
+  check(await dp.locator('.nav-account').isVisible() && await dp.locator('.nav-you').isHidden() && await dp.locator('.nav-in .nav-icon').first().isHidden() &&
+    (await dp.locator('.nav-new').innerText()).trim() === '+ New post', 'desktop keeps the menu along the top');
   await desk.close();
   // Logged out: button only, no pop-up over the sign-up form.
   const out = await browser.newContext({ ...devices['Pixel 7'] });
   const op = await out.newPage(); watch(op);
   await op.goto(base + '/signup');
   await op.waitForTimeout(1800);
-  check(await op.locator('nav [data-install]').isVisible() && await op.locator('[data-install-sheet]').isHidden(), 'sign-up page: button but no pop-up');
+  check(await op.locator('.topbar [data-install]').isVisible() && await op.locator('[data-install-sheet]').isHidden(), 'sign-up page: button but no pop-up');
   await out.close();
 
   // Account page app section.
@@ -139,9 +178,30 @@ module.exports = async function appTests({ base, browser, check }) {
   const iap = await inApp.newPage(); watch(iap);
   await iap.goto(base + '/');
   await iap.waitForTimeout(1800);
-  check(await iap.locator('nav [data-install]').isHidden() && await iap.locator('[data-install-sheet]').isHidden(), 'inside the Android app: no Install button or pop-up');
+  check(await iap.locator('.topbar [data-install]').isHidden() && await iap.locator('[data-install-sheet]').isHidden(), 'inside the Android app: no Install button or pop-up');
   await iap.goto(base + '/account');
   check(await iap.locator('[data-app-installed]').isVisible(), 'inside the Android app: account says "You\'re using the app"');
+
+  // Pull down to refresh: the app has no browser bar for it.
+  const touch = await inApp.newCDPSession(iap);
+  const drag = async (dy) => {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 95 }] });
+    for (let i = 1; i <= 10; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 95 + (dy * i) / 10 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await iap.goto(base + '/');
+  await iap.evaluate(() => { window.__before = 1; });
+  await drag(60);
+  await iap.waitForTimeout(500);
+  check(await iap.evaluate(() => window.__before === 1), 'a small pull does nothing');
+  await Promise.all([iap.waitForEvent('load', { timeout: 8000 }), drag(260)]);
+  check(await iap.evaluate(() => window.__before === undefined), 'pulling down far enough refreshes the page');
+  await iap.goto(base + '/posts/new');
+  await iap.fill('[name=title]', 'half written');
+  await iap.evaluate(() => { document.activeElement.blur(); window.__before = 1; });
+  await drag(260);
+  await iap.waitForTimeout(800);
+  check(await iap.evaluate(() => window.__before === 1) && await iap.inputValue('[name=title]') === 'half written', 'no refresh over a half-written post');
   await inApp.close();
 
   // Live chat stream still goes straight to the server (not through the cache).

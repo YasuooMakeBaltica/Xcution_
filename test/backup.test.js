@@ -67,8 +67,8 @@ module.exports = async function backupTests({ base, db, browser, check, dir, dat
     await page.setInputFiles('#backup [name=backup]', fileToUse);
     await page.fill('#backup [name=password]', password);
     await page.fill('#backup [name=confirm]', confirm);
-    await page.click('#backup button:has-text("Restore backup")');
-    await page.waitForLoadState();
+    // Wait for the page that comes back (not just the current one), so an old message is never read.
+    await Promise.all([page.waitForEvent('load'), page.click('#backup button:has-text("Restore backup")')]);
     return (await page.locator('.alert').first().textContent().catch(() => '')).trim();
   };
   check((await restore(file, 'wrongpass', 'RESTORE')).includes('Wrong password'), 'wrong password: nothing restored');

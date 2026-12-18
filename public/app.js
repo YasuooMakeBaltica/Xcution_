@@ -204,18 +204,105 @@ document.querySelectorAll('[data-counter-for]').forEach((counter) => {
   update();
 });
 
+// ---- Big photos are made smaller on this device before they're sent ----
+// Uploads go faster on phone data and fit under the size limits, and re-saving a
+// photo drops hidden details like where it was taken. GIFs (they may move) and
+// videos are sent as they are.
+const SHRINK_EDGE = 2048; // longest side, in pixels
+const SHRINKABLE = /^image\/(jpeg|png|webp)$/;
+const shrinkJobs = new WeakMap(); // file input -> { done, promise }
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.addEventListener('load', () => { URL.revokeObjectURL(url); resolve(img); });
+    img.addEventListener('error', () => { URL.revokeObjectURL(url); reject(new Error('unreadable picture')); });
+    img.src = url;
+  });
+}
+
+async function shrinkImage(file, edge = SHRINK_EDGE) {
+  if (!SHRINKABLE.test(file.type)) return file;
+  try {
+    const img = await loadImage(file);
+    const { naturalWidth: w0, naturalHeight: h0 } = img;
+    if (!w0 || !h0) return file;
+    const scale = Math.min(1, edge / Math.max(w0, h0));
+    const jpeg = file.type === 'image/jpeg';
+    // Small PNG/WEBP pictures (screenshots, stickers) are fine as they are.
+    if (!jpeg && scale === 1 && file.size <= 1.5 * 1024 * 1024) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w0 * scale));
+    canvas.height = Math.max(1, Math.round(h0 * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const type = jpeg ? 'image/jpeg' : 'image/webp';
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.86));
+    canvas.width = 0; // let the phone free the memory straight away
+    if (!blob || blob.type !== type) return file; // this browser can't save that kind of picture
+    if (!jpeg && blob.size >= file.size) return file;
+    const name = (file.name || '').replace(/\.[^.]*$/, '') || 'photo';
+    return new File([blob], `${name}.${jpeg ? 'jpg' : 'webp'}`, { type, lastModified: file.lastModified });
+  } catch {
+    return file; // send the original rather than nothing
+  }
+}
+
+function shrinkInput(input) {
+  const picked = [...input.files];
+  if (!picked.some((f) => SHRINKABLE.test(f.type)) || typeof DataTransfer === 'undefined') return;
+  const job = { done: false };
+  job.promise = (async () => {
+    const edge = Number(input.dataset.shrink) || SHRINK_EDGE;
+    const files = [];
+    for (const f of picked) files.push(await shrinkImage(f, edge)); // one at a time: easier on phones
+    const unchanged = input.files.length === picked.length && [...input.files].every((f, i) => f === picked[i]);
+    if (unchanged && files.some((f, i) => f !== picked[i])) {
+      try {
+        const swap = new DataTransfer();
+        files.forEach((f) => swap.items.add(f));
+        input.files = swap.files;
+      } catch { /* keep the originals */ }
+    }
+    job.done = true;
+  })();
+  shrinkJobs.set(input, job);
+}
+const filesReady = (input) => (shrinkJobs.get(input) || {}).promise || Promise.resolve();
+
+document.addEventListener('change', (e) => {
+  const input = e.target;
+  if (input instanceof HTMLInputElement && input.type === 'file' && input.files.length && input.accept.includes('image/')) shrinkInput(input);
+}, true);
+// A form sent while photos are still being made smaller waits for them first.
+document.addEventListener('submit', (e) => {
+  const form = e.target;
+  const waiting = [...form.querySelectorAll('input[type=file]')].map((i) => shrinkJobs.get(i)).filter((job) => job && !job.done);
+  if (!waiting.length) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const submitter = e.submitter && e.submitter.form === form ? e.submitter : undefined;
+  Promise.all(waiting.map((job) => job.promise)).then(() => form.requestSubmit(submitter));
+}, true);
+
 // ---- Preview selected images/videos before posting ----
 const IMAGE_MAX = 10 * 1024 * 1024;
 const VIDEO_MAX = 100 * 1024 * 1024;
 document.querySelectorAll('input[type=file][data-preview]').forEach((input) => {
   const box = document.querySelector(input.dataset.preview);
-  input.addEventListener('change', () => {
+  let urls = [];
+  const render = () => {
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    urls = [];
     box.replaceChildren();
     for (const file of input.files) {
       const fig = document.createElement('figure');
       const isVideo = file.type.startsWith('video/');
       const el = document.createElement(isVideo ? 'video' : 'img');
       el.src = URL.createObjectURL(file);
+      urls.push(el.src);
       if (isVideo) el.muted = true;
       const cap = document.createElement('figcaption');
       const mb = (file.size / 1024 / 1024).toFixed(1);
@@ -225,6 +312,11 @@ document.querySelectorAll('input[type=file][data-preview]').forEach((input) => {
       fig.append(el, cap);
       box.append(fig);
     }
+  };
+  input.addEventListener('change', () => {
+    const picked = input.files;
+    render();
+    filesReady(input).then(() => { if (input.files !== picked) render(); }); // show the smaller sizes
   });
 });
 
@@ -292,6 +384,99 @@ document.addEventListener('submit', async (e) => {
   form.dataset.cleared = '1';
   form.submit();
 });
+
+// ---- Phone tab bar: "You" opens the rest of the menu ----
+(() => {
+  const nav = document.querySelector('.nav-in');
+  const you = nav && nav.querySelector('.nav-you');
+  if (!you) return;
+  const setOpen = (open) => {
+    nav.classList.toggle('more-open', open);
+    you.setAttribute('aria-expanded', String(open));
+  };
+  you.setAttribute('role', 'button');
+  you.addEventListener('click', (e) => {
+    e.preventDefault();
+    setOpen(!nav.classList.contains('more-open'));
+  });
+  document.addEventListener('click', (e) => {
+    if (nav.classList.contains('more-open') && !e.target.closest('.nav-more, .nav-you')) setOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && nav.classList.contains('more-open')) {
+      setOpen(false);
+      you.focus();
+    }
+  });
+  window.addEventListener('pageshow', () => setOpen(false));
+
+  // Tuck the bar away while typing, so the keyboard leaves room for the text.
+  const typing = (el) => el instanceof Element &&
+    el.matches('textarea, select, [contenteditable], input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([type=hidden])');
+  document.addEventListener('focusin', (e) => document.body.classList.toggle('kb', typing(e.target)));
+  document.addEventListener('focusout', () => document.body.classList.remove('kb'));
+})();
+
+// ---- Pull down to refresh, in the installed app (there's no browser bar to do it) ----
+(() => {
+  const app = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true ||
+    /XcutionApp\//.test(navigator.userAgent);
+  // Not in a chat: its messages scroll by themselves and it's live already.
+  if (!app || !('ontouchstart' in window) || document.querySelector('.main-chat')) return;
+  const PULL = 72; // how far to pull, in pixels, before letting go refreshes
+  const ring = document.createElement('div');
+  ring.className = 'ptr';
+  ring.setAttribute('aria-hidden', 'true');
+  document.body.append(ring);
+
+  // Don't throw away something being written.
+  const unsaved = () => [...document.querySelectorAll('textarea, input')].some((el) =>
+    (el.type === 'file' && el.files && el.files.length) ||
+    ((el.tagName === 'TEXTAREA' || /^(text|search|url|email|password|number)$/.test(el.type)) && el.value !== el.defaultValue));
+
+  let startY = null;
+  let pulled = 0;
+  const reset = () => {
+    startY = null;
+    pulled = 0;
+    ring.classList.remove('show', 'ready');
+    ring.style.transform = '';
+  };
+  window.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || window.scrollY > 0 ||
+        e.target.closest('input, textarea, select, video, .lightbox, .nav-in, .install-sheet, .ring, .mention-list') ||
+        document.querySelector('.lightbox, .nav-in.more-open') || unsaved()) {
+      startY = null;
+      return;
+    }
+    startY = e.touches[0].clientY;
+  }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    if (startY === null) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy <= 0 || window.scrollY > 0) {
+      reset();
+      return;
+    }
+    pulled = Math.min(dy * 0.55, PULL * 1.6);
+    ring.classList.add('show');
+    ring.classList.toggle('ready', pulled >= PULL);
+    ring.style.setProperty('--pull', `${pulled}px`);
+    ring.style.transform = `translate(-50%, ${pulled}px) rotate(${pulled * 4}deg)`;
+  }, { passive: true });
+  window.addEventListener('touchend', () => {
+    if (startY === null) return;
+    if (pulled >= PULL) {
+      startY = null;
+      ring.style.transform = '';
+      ring.classList.add('spin');
+      window.location.reload();
+    } else {
+      reset();
+    }
+  });
+  window.addEventListener('touchcancel', reset);
+})();
 
 // ---- Install as an app ----
 // On Android, "Install app" downloads the XCUTION app (an .apk file, made from
@@ -1225,15 +1410,23 @@ function setUpChat(chat) {
     if (big) return `"${big.name}" is too big. Encrypted chats take files up to ${fileInput.dataset.maxMb} MB each.`;
     return '';
   }
-  fileInput.addEventListener('change', () => {
-    attach.classList.toggle('has-files', fileInput.files.length > 0);
-    if (!fileInput.files.length) return;
+  const addRemove = () => {
+    if (preview.querySelector('.clear-files')) return;
     const clear = document.createElement('button');
     clear.type = 'button';
     clear.className = 'link clear-files';
     clear.textContent = 'Remove';
     clear.addEventListener('click', clearFiles);
     preview.append(clear);
+  };
+  fileInput.addEventListener('change', async () => {
+    attach.classList.toggle('has-files', fileInput.files.length > 0);
+    if (!fileInput.files.length) return;
+    addRemove();
+    // Photos are made smaller first (see shrinkImage), so judge the sizes after that.
+    await filesReady(fileInput);
+    if (!fileInput.files.length) return;
+    addRemove(); // the preview was redrawn with the smaller sizes
     const problem = fileProblem([...fileInput.files]);
     if (problem) showError(problem);
     else hideError();

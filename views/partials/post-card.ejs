@@ -12,7 +12,7 @@
       <% post.media.slice(0, 4).forEach(function (m, i) { %>
         <a class="media-item" href="/posts/<%= post.id %>" aria-label="Open post">
           <% if (m.kind === 'image') { %>
-            <img src="<%= m.url %>" alt="" loading="lazy">
+            <img src="<%= mediaUrl(m.url) %>" alt="" loading="lazy">
           <% } else { %>
             <video src="<%= m.url %>" preload="metadata" muted playsinline></video>
             <span class="play" aria-hidden="true"></span>

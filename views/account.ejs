@@ -11,7 +11,7 @@
     <div class="avatar-edit">
       <span class="avatar-current"><%- include('partials/avatar', { name: user.username, url: profile.avatar_url, size: 'md' }) %></span>
       <label><span class="label-text">Profile picture</span>
-        <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp" data-avatar-preview=".avatar-current">
+        <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp" data-avatar-preview=".avatar-current" data-shrink="1024">
         <small>JPG, PNG, GIF or WEBP, up to 5 MB. Cropped to a square.</small>
       </label>
     </div>

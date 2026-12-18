@@ -113,8 +113,12 @@ main.wrap { flex: 1; padding-top: 32px; padding-bottom: 56px; }
   -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
-.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; flex-wrap: wrap; }
+.topbar-inner { display: flex; align-items: center; gap: 16px; min-height: 60px; flex-wrap: wrap; }
+.brand { margin-right: auto; }
 .nav { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: .95rem; }
+/* Phone-only parts of the menu (it turns into a tab bar on small screens) */
+.nav-icon, .nav-you, .nav-narrow { display: none; }
+.nav-more { display: contents; }
 .nav-link { color: var(--text-2); }
 .nav-link:hover { color: #fff; text-decoration: none; }
 .nav-link.active { color: #fff; font-weight: 600; }
@@ -742,6 +746,18 @@ a.msg-quote:hover { border-left-color: var(--muted); text-decoration: none; }
 .install-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 18px; }
 .install-actions button.link { color: var(--text-2); }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+/* Pull down to refresh (installed app) */
+.ptr {
+  position: fixed; z-index: 45; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px));
+  width: 34px; height: 34px; margin-top: -48px; border-radius: 50%;
+  border: 3px solid var(--border-hi); border-top-color: var(--text);
+  background: var(--panel-2); box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+  opacity: 0; pointer-events: none; transform: translate(-50%, 0);
+}
+.ptr.show { opacity: 1; }
+.ptr.ready { border-color: var(--text); border-top-color: transparent; }
+.ptr.spin { animation: ptr-spin .7s linear infinite; }
+@keyframes ptr-spin { from { transform: translate(-50%, var(--pull, 72px)) rotate(0); } to { transform: translate(-50%, var(--pull, 72px)) rotate(360deg); } }
 .offline { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
 .offline .card { width: 100%; max-width: 460px; }
 .offline .card p { margin: 10px 0 22px; line-height: 1.55; }
@@ -902,8 +918,60 @@ mark { padding: 0 1px; border-radius: 3px; background: rgba(212, 212, 216, .28);
   h1 { font-size: 2rem; }
   .card { padding: 18px; }
   .topbar-inner { padding-top: 10px; padding-bottom: 10px; min-height: 0; }
-  .nav { gap: 14px; width: 100%; }
-  .nav-user span:not(.avatar) { display: none; }
+  .nav { gap: 14px; }
+
+  /* Signed in: the menu becomes a tab bar along the bottom of the screen */
+  body.has-tabs { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  /* No blur here: it would trap the fixed tab bar inside the top bar. Above the install pop-up, so the menu can open over it. */
+  .topbar { z-index: 58; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .topbar-inner { min-height: 52px; padding-top: 0; padding-bottom: 0; }
+  .nav-in {
+    position: fixed; z-index: 55; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    background: rgba(15, 15, 17, .97); border-top: 1px solid var(--border);
+    font-size: .7rem;
+  }
+  body:not(.has-tabs) .nav-in, body.kb .nav-in { display: none; }
+  .nav-in .nav-tab, .nav-in .nav-new {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 54px; padding: 4px 0; border: 0; border-radius: 10px; background: none;
+    color: var(--muted); font-size: .7rem; font-weight: 500; line-height: 1.1;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nav-in .nav-tab:hover, .nav-in .nav-new:hover { text-decoration: none; color: var(--text); background: none; }
+  .nav-in .nav-tab.active, .nav-in .nav-new.active { color: #fff; font-weight: 600; }
+  .nav-in .nav-tab:active, .nav-in .nav-new:active { background: var(--panel-2); }
+  .nav-in .nav-icon { display: block; width: 24px; height: 28px; padding: 2px 0; flex: none; }
+  .nav-in .nav-tab:nth-child(1) { order: 1; }
+  .nav-in .nav-chats { order: 2; }
+  .nav-in .nav-new { order: 3; }
+  .nav-in .nav-search { order: 4; }
+  .nav-in .nav-you { order: 5; display: flex; }
+  .nav-in .nav-you .avatar { width: 24px; height: 24px; margin: 2px 0; font-size: .8rem; }
+  .nav-in .nav-you.active .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+  .nav-in .nav-new .nav-icon { width: 44px; height: 28px; padding: 3px 11px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); }
+  .nav-in .nav-new.active .nav-icon { background: #fff; }
+  .nav-wide { display: none; }
+  .nav-in .nav-narrow { display: inline; }
+  .nav-in .nav-chats .badge { position: absolute; top: 3px; left: calc(50% + 5px); min-width: 18px; height: 18px; padding: 0 5px; font-size: .66rem; box-shadow: 0 0 0 2px rgba(15, 15, 17, 1); }
+  /* "You" opens the rest of the menu above the bar */
+  .nav-in .nav-more {
+    position: absolute; right: 8px; bottom: calc(100% + 8px); order: 6;
+    display: none; flex-direction: column; align-items: stretch; min-width: 210px; padding: 6px;
+    background: var(--panel-2); border: 1px solid var(--border-hi); border-radius: var(--radius);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .6); font-size: .95rem;
+    animation: sheet-up .2s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .nav-in.more-open .nav-more { display: flex; }
+  .nav-more .nav-link, .nav-more button.link { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 8px; color: var(--text-2); text-align: left; }
+  .nav-more .nav-link:hover, .nav-more button.link:hover { background: var(--panel); color: #fff; }
+  .nav-more .nav-link.active { color: #fff; }
+  .nav-more .nav-user { order: 1; font-weight: 600; color: var(--text); }
+  .nav-more .nav-account { order: 2; }
+  .nav-more .nav-admin { order: 3; }
+  .nav-more .nav-logout { order: 4; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  body.has-tabs .install-sheet { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   .post-card h2 { font-size: 1.4rem; }
   .profile-head { flex-direction: column; align-items: flex-start; gap: 14px; }
   .avatar-lg { width: 88px; height: 88px; font-size: 2.5rem; }
