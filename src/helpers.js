@@ -49,4 +49,16 @@ function safeNext(next) {
   return typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/';
 }
 
-module.exports = { escapeHtml, formatText, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext };
+function validatePassword(password) {
+  if (typeof password !== 'string' || password.length < 8) return 'Password must be at least 8 characters.';
+  if (Buffer.byteLength(password) > 72) return 'Password is too long (max 72 characters).';
+  return null;
+}
+
+// Reactions members can leave on posts.
+const REACTIONS = ['🔥', '💀', '💯', '😂'];
+
+// Suggested ranks shown in the admin panel (admins can type anything).
+const RANK_SUGGESTIONS = ['Boss', 'Underboss', 'Enforcer', 'Lieutenant', 'Soldier', 'Recruit'];
+
+module.exports = { REACTIONS, RANK_SUGGESTIONS, escapeHtml, formatText, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext, validatePassword };

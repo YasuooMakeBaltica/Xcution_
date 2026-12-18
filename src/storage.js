@@ -30,10 +30,12 @@ if (config.cloudinaryEnabled) {
   cloudinary.config({ secure: true });
 }
 
-async function save(file) {
+async function save(file, { avatar = false } = {}) {
   const kind = kindOf(file.mimetype);
   if (cloudinary) {
-    const options = { resource_type: kind, folder: 'xcution' };
+    const options = { resource_type: kind, folder: avatar ? 'xcution/avatars' : 'xcution' };
+    // Profile pictures are cropped to a square around the face when uploaded.
+    if (avatar) options.transformation = [{ width: 256, height: 256, crop: 'fill', gravity: 'face' }];
     const result = kind === 'video'
       ? await new Promise((resolve, reject) => {
           cloudinary.uploader.upload_large(file.path, { ...options, chunk_size: 6 * 1024 * 1024 },

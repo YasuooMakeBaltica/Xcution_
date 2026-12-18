@@ -76,6 +76,25 @@ async function migrate() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS comments_post ON comments (post_id, created_at);
+
+    -- Ranks, profile pictures and bios
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS rank TEXT NOT NULL DEFAULT '';
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_storage_id TEXT;
+
+    -- Pinned posts
+    ALTER TABLE posts ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ;
+    CREATE INDEX IF NOT EXISTS posts_pinned ON posts (pinned_at DESC NULLS LAST, created_at DESC);
+
+    -- Reactions
+    CREATE TABLE IF NOT EXISTS reactions (
+      post_id    INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      emoji      TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (post_id, user_id, emoji)
+    );
   `);
 }
 

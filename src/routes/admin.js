@@ -1,7 +1,8 @@
 const express = require('express');
 const { query } = require('../db');
 const { flash, requireAdmin } = require('../middleware');
-const { generateInviteCode } = require('../helpers');
+const { generateInviteCode, RANK_SUGGESTIONS } = require('../helpers');
+const storage = require('../storage');
 const { deleteMediaFiles } = require('./posts');
 
 const router = express.Router();
@@ -16,10 +17,10 @@ router.get('/', async (req, res) => {
     ORDER BY (i.used_by IS NULL AND NOT i.revoked) DESC, i.created_at DESC
     LIMIT 200`);
   const { rows: members } = await query(`
-    SELECT u.id, u.username, u.is_admin, u.created_at,
+    SELECT u.id, u.username, u.is_admin, u.rank, u.avatar_url, u.created_at,
       (SELECT COUNT(*)::int FROM posts p WHERE p.user_id = u.id) AS post_count
     FROM users u ORDER BY u.created_at`);
-  res.render('admin', { title: 'Admin', invites, members, newCode: req.session.newCode || null });
+  res.render('admin', { title: 'Admin', invites, members, rankSuggestions: RANK_SUGGESTIONS, newCode: req.session.newCode || null });
   delete req.session.newCode;
 });
 
@@ -61,6 +62,14 @@ router.post('/members/:id/role', async (req, res) => {
   res.redirect('/admin');
 });
 
+router.post('/members/:id/rank', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const rank = String(req.body.rank || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+  const { rows } = await query('UPDATE users SET rank = $1 WHERE id = $2 RETURNING username', [rank, id]);
+  if (rows[0]) flash(req, 'success', rank ? `${rows[0].username} is now ${rank}.` : `Rank cleared for ${rows[0].username}.`);
+  res.redirect('/admin#members');
+});
+
 router.post('/members/:id/delete', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (id === req.user.id) {
@@ -69,7 +78,8 @@ router.post('/members/:id/delete', async (req, res) => {
   }
   const { rows } = await query('SELECT id FROM posts WHERE user_id = $1', [id]);
   if (rows.length) await deleteMediaFiles(rows.map((r) => r.id));
-  await query('DELETE FROM users WHERE id = $1', [id]);
+  const { rows: [gone] } = await query('DELETE FROM users WHERE id = $1 RETURNING avatar_storage_id', [id]);
+  if (gone && gone.avatar_storage_id) await storage.remove(gone.avatar_storage_id);
   // Their sessions stop working on the next request, because loadUser finds no user.
   flash(req, 'success', 'Member removed, along with their posts and comments.');
   res.redirect('/admin');

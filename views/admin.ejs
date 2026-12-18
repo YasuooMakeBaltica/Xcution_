@@ -1,42 +1,52 @@
 <%- include('partials/header') %>
-<h1>Admin</h1>
+<div class="page-head">
+  <div>
+    <span class="kicker">// Clearance <b>admin</b></span>
+    <h1>Command</h1>
+  </div>
+  <div class="stats">
+    <div class="stat"><b><%= members.length %></b><span>Members</span></div>
+    <div class="stat"><b><%= invites.filter(function (i) { return !i.used_at && !i.revoked; }).length %></b><span>Open codes</span></div>
+  </div>
+</div>
 
 <section class="card">
-  <h2>Create an invite code</h2>
-  <p class="muted">Each code works for <strong>one</strong> signup, then it's used up. Send it to the person on Discord.</p>
+  <div class="card-head"><h2>Create an invite code</h2></div>
+  <p class="muted">Each code works for <strong>one</strong> signup, then it's burned. Send it to the person on Discord.</p>
   <% if (newCode) { %>
     <div class="new-code">
-      <span class="muted">New <%= newCode.grantsAdmin ? 'ADMIN ' : '' %>code:</span>
-      <code id="new-code" class="mono"><%= newCode.code %></code>
+      <span class="kicker">New <%= newCode.grantsAdmin ? 'admin ' : '' %>code</span>
+      <code id="new-code"><%= newCode.code %></code>
       <button type="button" class="btn btn-small" data-copy="#new-code">Copy</button>
     </div>
   <% } %>
   <form method="post" action="/admin/invites" class="row-form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <input name="note" maxlength="100" placeholder="Who is it for? (optional, e.g. Discord name)">
+    <label class="sr-only" for="invite-note">Who is it for?</label>
+    <input id="invite-note" name="note" maxlength="100" placeholder="Who is it for? (optional, e.g. Discord name)">
     <label class="check"><input type="checkbox" name="grants_admin"> Makes them an admin</label>
     <button class="btn">Generate code</button>
   </form>
 </section>
 
 <section class="card">
-  <h2>Invite codes</h2>
+  <div class="card-head"><h2>Invite codes</h2></div>
   <% if (!invites.length) { %><p class="muted">No codes yet.</p><% } else { %>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Code</th><th>Note</th><th>Status</th><th>Made by</th><th></th></tr></thead>
       <tbody>
       <% invites.forEach(function (i) { %>
-        <tr class="<%= i.used_by || i.used_at || i.revoked ? 'dim' : '' %>">
-          <td class="mono"><%= i.code %><% if (i.grants_admin) { %> <span class="badge">admin</span><% } %></td>
+        <tr class="<%= i.used_at || i.revoked ? 'dim' : '' %>">
+          <td class="mono"><%= i.code %><% if (i.grants_admin) { %> <span class="tag tag-admin">Admin</span><% } %></td>
           <td><%= i.note %></td>
           <td>
             <% if (i.revoked) { %>Revoked
-            <% } else if (i.used_at) { %>Used by <% if (i.used_by_name) { %><a href="/u/<%= encodeURIComponent(i.used_by_name) %>"><%= i.used_by_name %></a><% } else { %>(deleted member)<% } %> · <%= timeAgo(i.used_at) %>
-            <% } else { %><span class="ok">Unused</span><% } %>
+            <% } else if (i.used_at) { %>Used by <% if (i.used_by_name) { %><a href="/u/<%= encodeURIComponent(i.used_by_name) %>"><%= i.used_by_name %></a><% } else { %>(removed member)<% } %> · <%= timeAgo(i.used_at) %>
+            <% } else { %><span class="ok">● Open</span><% } %>
           </td>
           <td><%= i.created_by_name || '—' %></td>
-          <td>
+          <td class="actions">
             <% if (!i.used_at && !i.revoked) { %>
               <form method="post" action="/admin/invites/<%= i.id %>/revoke" class="inline" data-confirm="Revoke this code? It will stop working.">
                 <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -52,21 +62,38 @@
   <% } %>
 </section>
 
-<section class="card">
-  <h2>Members (<%= members.length %>)</h2>
+<section class="card" id="members">
+  <div class="card-head"><h2>Members</h2><span class="kicker"><b><%= members.length %></b> on roster</span></div>
+  <datalist id="rank-options">
+    <% rankSuggestions.forEach(function (r) { %><option value="<%= r %>"><% }) %>
+  </datalist>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Username</th><th>Role</th><th>Posts</th><th>Joined</th><th></th></tr></thead>
+      <thead><tr><th>Member</th><th>Rank</th><th>Posts</th><th>Joined</th><th></th></tr></thead>
       <tbody>
       <% members.forEach(function (m) { %>
         <tr>
-          <td><a href="/u/<%= encodeURIComponent(m.username) %>"><%= m.username %></a><%= m.id === user.id ? ' (you)' : '' %></td>
-          <td><%= m.is_admin ? 'Admin' : 'Member' %></td>
+          <td>
+            <span class="who">
+              <%- include('partials/avatar', { name: m.username, url: m.avatar_url, size: 'xs' }) %>
+              <a href="/u/<%= encodeURIComponent(m.username) %>"><%= m.username %></a>
+              <% if (m.is_admin) { %><span class="tag tag-admin">Admin</span><% } %>
+              <%= m.id === user.id ? '(you)' : '' %>
+            </span>
+          </td>
+          <td>
+            <form method="post" action="/admin/members/<%= m.id %>/rank" class="rank-form">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <label class="sr-only" for="rank-<%= m.id %>">Rank for <%= m.username %></label>
+              <input id="rank-<%= m.id %>" name="rank" value="<%= m.rank %>" maxlength="24" list="rank-options" placeholder="No rank">
+              <button class="btn btn-small btn-ghost">Set</button>
+            </form>
+          </td>
           <td><%= m.post_count %></td>
           <td><%= timeAgo(m.created_at) %></td>
           <td class="actions">
             <form method="post" action="/admin/members/<%= m.id %>/role" class="inline"
-                  data-confirm="<%= m.is_admin ? 'Remove admin role from ' + m.username + '?' : 'Make ' + m.username + ' an admin?' %>">
+                  data-confirm="<%= m.is_admin ? 'Remove admin from ' + m.username + '?' : 'Make ' + m.username + ' an admin?' %>">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
               <input type="hidden" name="admin" value="<%= m.is_admin ? '0' : '1' %>">
               <button class="link"><%= m.is_admin ? 'Remove admin' : 'Make admin' %></button>

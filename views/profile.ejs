@@ -1,12 +1,33 @@
 <%- include('partials/header') %>
-<div class="page-head">
-  <div>
-    <h1><%= member.username %> <% if (member.is_admin) { %><span class="badge">admin</span><% } %></h1>
-    <p class="muted">Member since <%= new Date(member.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) %> · <%= posts.length %><%= posts.length === 50 ? '+' : '' %> post<%= posts.length === 1 ? '' : 's' %></p>
+<section class="card">
+  <div class="card-head">
+    <span class="kicker">Member file <b>#<%= String(member.id).padStart(4, '0') %></b></span>
+    <% if (user.id === member.id) { %><a class="kicker" href="/account">Edit profile →</a><% } %>
   </div>
+  <div class="dossier">
+    <div class="avatar-frame"><%- include('partials/avatar', { name: member.username, url: member.avatar_url, size: 'lg' }) %></div>
+    <div>
+      <h1><%= member.username %></h1>
+      <div class="tags">
+        <% if (member.rank) { %><span class="tag"><%= member.rank %></span><% } %>
+        <% if (member.is_admin) { %><span class="tag tag-admin">Admin</span><% } %>
+        <% if (!member.rank && !member.is_admin) { %><span class="tag">Member</span><% } %>
+      </div>
+      <% if (member.bio) { %><p class="bio"><%= member.bio %></p><% } %>
+      <div class="stats">
+        <div class="stat"><b><%= member.post_count %></b><span>Posts</span></div>
+        <div class="stat"><b><%= member.comment_count %></b><span>Comments</span></div>
+        <div class="stat"><b><%= new Date(member.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) %></b><span>Joined</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-title"><h2>Posts</h2></div>
+<% if (!posts.length) { %><div class="card empty"><h2>Nothing yet</h2><p class="muted">No posts on file.</p></div><% } %>
+<div class="posts">
+  <% posts.forEach(function (post) { %>
+    <%- include('partials/post-card', { post: post }) %>
+  <% }) %>
 </div>
-<% if (!posts.length) { %><div class="card empty"><p>No posts yet.</p></div><% } %>
-<% posts.forEach(function (post) { %>
-  <%- include('partials/post-card', { post: post }) %>
-<% }) %>
 <%- include('partials/footer') %>

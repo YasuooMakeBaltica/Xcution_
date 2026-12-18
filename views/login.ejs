@@ -1,17 +1,22 @@
 <%- include('partials/header') %>
-<section class="auth card">
-  <h1>Log in</h1>
-  <form method="post" action="/login">
-    <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <input type="hidden" name="next" value="<%= next %>">
-    <label>Username
-      <input name="username" value="<%= form.username || '' %>" required autocomplete="username" autofocus>
-    </label>
-    <label>Password
-      <input type="password" name="password" required autocomplete="current-password">
-    </label>
-    <button class="btn btn-block">Log in</button>
-  </form>
-  <p class="muted center">Got an invite code? <a href="/signup">Join</a></p>
-</section>
+<div class="gate">
+  <div class="gate-logo"><%- include('partials/logo', { size: 'lg', worn: true }) %></div>
+  <section class="card">
+    <div class="caution-tape" aria-hidden="true"><span>RESTRICTED ✕ MEMBERS ONLY ✕ RESTRICTED ✕ MEMBERS ONLY ✕ RESTRICTED ✕ MEMBERS ONLY ✕ RESTRICTED ✕</span></div>
+    <h1>Log in</h1>
+    <p class="sub">Members only. Identify yourself.</p>
+    <form method="post" action="/login">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="next" value="<%= next %>">
+      <label><span class="label-text">Username</span>
+        <input name="username" value="<%= form.username || '' %>" required autocomplete="username" autofocus>
+      </label>
+      <label><span class="label-text">Password</span>
+        <input type="password" name="password" required autocomplete="current-password">
+      </label>
+      <button class="btn btn-block">Enter</button>
+    </form>
+    <p class="alt">Got an invite code? <a href="/signup">Join</a></p>
+  </section>
+</div>
 <%- include('partials/footer') %>

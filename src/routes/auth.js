@@ -2,8 +2,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { query, withTransaction } = require('../db');
 const config = require('../config');
-const { flash, requireLogin, tooManyAttempts, recordFailure, clearFailures } = require('../middleware');
-const { normalizeInviteCode, safeEqual, safeNext } = require('../helpers');
+const { flash, tooManyAttempts, recordFailure, clearFailures } = require('../middleware');
+const { normalizeInviteCode, safeEqual, safeNext, validatePassword } = require('../helpers');
 
 const router = express.Router();
 
@@ -19,12 +19,6 @@ function startSession(req, userId) {
       resolve();
     });
   });
-}
-
-function validatePassword(password) {
-  if (typeof password !== 'string' || password.length < 8) return 'Password must be at least 8 characters.';
-  if (Buffer.byteLength(password) > 72) return 'Password is too long (max 72 characters).';
-  return null;
 }
 
 router.get('/signup', (req, res) => {
@@ -117,22 +111,6 @@ router.post('/logout', (req, res) => {
     res.clearCookie('xc.sid');
     res.redirect('/login');
   });
-});
-
-router.get('/account', requireLogin, (req, res) => {
-  res.render('account', { title: 'Account' });
-});
-
-router.post('/account/password', requireLogin, async (req, res) => {
-  const fail = (message) => res.status(400).render('account', { title: 'Account', error: message });
-  const { rows } = await query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
-  if (!(await bcrypt.compare(String(req.body.current || ''), rows[0].password_hash))) return fail('Current password is wrong.');
-  const pwError = validatePassword(req.body.password);
-  if (pwError) return fail(pwError);
-  if (req.body.password !== req.body.confirm) return fail('New passwords do not match.');
-  await query('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(req.body.password, 12), req.user.id]);
-  flash(req, 'success', 'Password changed.');
-  res.redirect('/account');
 });
 
 module.exports = router;

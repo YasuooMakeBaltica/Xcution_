@@ -1,0 +1,11 @@
+<div class="byline">
+  <a href="/u/<%= encodeURIComponent(name) %>" tabindex="-1" aria-hidden="true"><%- include('avatar', { name: name, url: avatar, size: locals.size || 'sm' }) %></a>
+  <div class="byline-text">
+    <span class="byline-name">
+      <a class="author" href="/u/<%= encodeURIComponent(name) %>"><%= name %></a>
+      <% if (rank) { %><span class="tag"><%= rank %></span><% } %>
+      <% if (admin) { %><span class="tag tag-admin">Admin</span><% } %>
+    </span>
+    <time datetime="<%= new Date(when).toISOString() %>" title="<%= new Date(when).toUTCString() %>"><%= timeAgo(when) %></time>
+  </div>
+</div>

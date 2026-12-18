@@ -1,9 +1,10 @@
-<article class="card post-card">
-  <div class="meta">
-    <a class="author" href="/u/<%= encodeURIComponent(post.username) %>"><%= post.username %></a>
-    <span class="dot">·</span>
-    <time datetime="<%= new Date(post.created_at).toISOString() %>"><%= timeAgo(post.created_at) %></time>
+<article class="card post-card rise<%= post.pinned_at ? ' pinned' : '' %>" id="post-<%= post.id %>">
+  <div class="card-head">
+    <span class="kicker">File <b>#<%= String(post.id).padStart(4, '0') %></b></span>
+    <span class="kicker"><%= post.media.length ? post.media.length + ' attachment' + (post.media.length === 1 ? '' : 's') : 'Text' %></span>
   </div>
+  <% if (post.pinned_at) { %><span class="stamp" aria-label="Pinned">Pinned</span><% } %>
+  <%- include('byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at }) %>
   <h2><a href="/posts/<%= post.id %>"><%= post.title %></a></h2>
   <% if (post.body) { %>
     <div class="body clamp"><%- formatText(post.body) %></div>
@@ -11,12 +12,12 @@
   <% if (post.media.length) { %>
     <div class="media-grid media-<%= Math.min(post.media.length, 4) %>">
       <% post.media.slice(0, 4).forEach(function (m, i) { %>
-        <a class="media-item" href="/posts/<%= post.id %>">
+        <a class="media-item" href="/posts/<%= post.id %>" aria-label="Open post">
           <% if (m.kind === 'image') { %>
             <img src="<%= m.url %>" alt="" loading="lazy">
           <% } else { %>
             <video src="<%= m.url %>" preload="metadata" muted playsinline></video>
-            <span class="play">▶</span>
+            <span class="play" aria-hidden="true"></span>
           <% } %>
           <% if (i === 3 && post.media.length > 4) { %><span class="more">+<%= post.media.length - 4 %></span><% } %>
         </a>
@@ -24,6 +25,7 @@
     </div>
   <% } %>
   <div class="card-foot">
-    <a href="/posts/<%= post.id %>#comments">💬 <%= post.comment_count %> comment<%= post.comment_count === 1 ? '' : 's' %></a>
+    <%- include('reactions', { post: post, back: (locals.url || '/') + '#post-' + post.id }) %>
+    <a class="comment-link" href="/posts/<%= post.id %>#comments">Comments <b><%= post.comment_count %></b> →</a>
   </div>
 </article>

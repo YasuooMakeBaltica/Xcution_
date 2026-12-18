@@ -1,51 +1,63 @@
 <%- include('partials/header') %>
-<article class="card post-full">
-  <div class="meta">
-    <a class="author" href="/u/<%= encodeURIComponent(post.username) %>"><%= post.username %></a>
-    <span class="dot">·</span>
-    <time datetime="<%= new Date(post.created_at).toISOString() %>" title="<%= new Date(post.created_at).toUTCString() %>"><%= timeAgo(post.created_at) %></time>
-    <% if (user.id === post.user_id || user.is_admin) { %>
-      <form method="post" action="/posts/<%= post.id %>/delete" class="inline push-right" data-confirm="Delete this post for good?">
-        <input type="hidden" name="_csrf" value="<%= csrf %>">
-        <button class="link danger">Delete post</button>
-      </form>
-    <% } %>
+<article class="card post-full<%= post.pinned_at ? ' post-card pinned' : '' %>">
+  <div class="card-head">
+    <span class="kicker">File <b>#<%= String(post.id).padStart(4, '0') %></b></span>
+    <div class="post-actions">
+      <% if (user.is_admin) { %>
+        <form method="post" action="/posts/<%= post.id %>/pin" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="hidden" name="pin" value="<%= post.pinned_at ? '0' : '1' %>">
+          <button class="link"><%= post.pinned_at ? 'Unpin' : 'Pin to top' %></button>
+        </form>
+      <% } %>
+      <% if (user.id === post.user_id || user.is_admin) { %>
+        <form method="post" action="/posts/<%= post.id %>/delete" class="inline" data-confirm="Delete this post for good?">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="link danger">Delete</button>
+        </form>
+      <% } %>
+    </div>
   </div>
-  <h1><%= post.title %></h1>
+  <% if (post.pinned_at) { %><span class="stamp" aria-label="Pinned">Pinned</span><% } %>
+  <%- include('partials/byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at }) %>
+  <h1 class="post-title"><%= post.title %></h1>
   <% if (post.body) { %><div class="body"><%- formatText(post.body) %></div><% } %>
   <% post.media.forEach(function (m) { %>
     <figure class="media-full">
       <% if (m.kind === 'image') { %>
-        <a href="<%= m.url %>" target="_blank" rel="noopener"><img src="<%= m.url %>" alt="" loading="lazy"></a>
+        <img src="<%= m.url %>" alt="" loading="lazy" data-lightbox>
       <% } else { %>
         <video src="<%= m.url %>" controls preload="metadata" playsinline></video>
       <% } %>
     </figure>
   <% }) %>
+  <div class="card-foot">
+    <%- include('partials/reactions', { post: post, back: '/posts/' + post.id }) %>
+  </div>
 </article>
 
 <section class="card" id="comments">
-  <h2><%= comments.length %> comment<%= comments.length === 1 ? '' : 's' %></h2>
+  <div class="card-head"><h2>Comments</h2><span class="kicker"><b><%= comments.length %></b> on file</span></div>
+  <% if (!comments.length) { %><p class="muted">No comments yet. Say something.</p><% } %>
   <% comments.forEach(function (c) { %>
     <div class="comment">
-      <div class="meta">
-        <a class="author" href="/u/<%= encodeURIComponent(c.username) %>"><%= c.username %></a>
-        <span class="dot">·</span>
-        <time datetime="<%= new Date(c.created_at).toISOString() %>"><%= timeAgo(c.created_at) %></time>
-        <% if (user.id === c.user_id || user.is_admin) { %>
-          <form method="post" action="/comments/<%= c.id %>/delete" class="inline push-right" data-confirm="Delete this comment?">
-            <input type="hidden" name="_csrf" value="<%= csrf %>">
-            <button class="link danger">Delete</button>
-          </form>
-        <% } %>
+      <div class="byline-row">
+        <%- include('partials/byline', { name: c.username, rank: c.author_rank, admin: c.author_admin, avatar: c.author_avatar, when: c.created_at }) %>
       </div>
       <div class="body"><%- formatText(c.body) %></div>
+      <% if (user.id === c.user_id || user.is_admin) { %>
+        <form method="post" action="/comments/<%= c.id %>/delete" class="comment-delete" data-confirm="Delete this comment?">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="link danger">Delete</button>
+        </form>
+      <% } %>
     </div>
   <% }) %>
   <form method="post" action="/posts/<%= post.id %>/comments" class="comment-form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <textarea name="body" rows="3" maxlength="2000" required placeholder="Write a comment…"></textarea>
-    <button class="btn">Comment</button>
+    <label class="sr-only" for="comment-body">Write a comment</label>
+    <textarea id="comment-body" name="body" rows="3" maxlength="2000" required placeholder="Write a comment…"></textarea>
+    <button class="btn btn-small">Comment</button>
   </form>
 </section>
 <%- include('partials/footer') %>

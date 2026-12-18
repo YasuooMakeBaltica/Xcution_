@@ -1,0 +1,12 @@
+<div class="reactions" aria-label="Reactions">
+  <% post.reactions.forEach(function (r) { %>
+    <form method="post" action="/posts/<%= post.id %>/react" class="react-form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="emoji" value="<%= r.emoji %>">
+      <input type="hidden" name="back" value="<%= back %>">
+      <button class="react<%= r.mine ? ' mine' : '' %>" aria-pressed="<%= r.mine ? 'true' : 'false' %>" aria-label="React <%= r.emoji %>">
+        <span class="emo"><%= r.emoji %></span><span class="count"><%= r.count %></span>
+      </button>
+    </form>
+  <% }) %>
+</div>

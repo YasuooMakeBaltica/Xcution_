@@ -10,13 +10,17 @@ Once they're in, they can post text, images and videos, and comment on each othe
   - generate invite codes, with an optional note and an option to make the new member an admin
   - see who used each code
   - revoke codes that haven't been used
+  - set member **ranks** (e.g. Boss, Underboss, Enforcer, Soldier, or anything up to 24 characters), shown as dog-tag badges next to their name
   - promote or demote admins
   - remove members
 - **Posts:** title, text (links become clickable) and up to 8 images/videos each
   - images: JPG, PNG, GIF or WEBP, up to 10 MB each
   - videos: MP4, WEBM or MOV, up to 100 MB each
+  - click an image to view it full screen
+- **Reactions:** 🔥 💀 💯 😂 on every post, toggled instantly
 - **Comments** on every post
-- **Profiles** at `/u/<username>`
+- **Pinned posts:** admins pin announcements to the top of the feed (they get a PINNED stamp)
+- **Profiles** at `/u/<username>`: profile picture, bio (up to 300 characters), rank, post and comment counts
 - Members can delete their own posts and comments. Admins can delete anyone's.
 - **Security:**
   - passwords are hashed with bcrypt
@@ -24,6 +28,16 @@ Once they're in, they can post text, images and videos, and comment on each othe
   - repeated wrong logins are rate-limited
   - all user text is escaped, so nobody can inject scripts
   - a strict Content Security Policy (CSP) limits what pages can load
+- **Works without JavaScript**, and turns animations off for people who choose "reduce motion" on their device
+
+## Look and feel
+
+Dark ops theme: stencil lettering, tactical grid background, hazard stripes, "classified file" style posts, and a green X logo
+that's worn/scuffed when big and clean when small.
+
+- Fonts: [Big Shoulders Stencil Display and Big Shoulders Display](https://github.com/xotypeco/big_shoulders),
+  bundled in `public/fonts/` under the SIL Open Font License (see `public/fonts/OFL-LICENSE.txt`).
+- Discord server icons (512×512): `docs/brand/discord-icon.png` (clean) and `docs/brand/discord-icon-worn.png`.
 
 ## How it's hosted
 
@@ -68,8 +82,8 @@ Free Render apps go to sleep after about 15 minutes with no visitors. The first 
 ### 5. GitHub Pages landing page
 1. In GitHub, open the repo's **Settings → Pages**.
 2. Under **Source**, pick **Deploy from a branch**, choose your branch and set the folder to `/docs`.
-3. Edit `docs/index.html` and fill in `MEMBERS_URL` (your Render URL) and `DISCORD_URL`.
-   Until `MEMBERS_URL` is set, the page shows "Members area coming soon".
+3. Edit the bottom of `docs/index.html` and fill in `MEMBERS_URL` (your Render URL) and `DISCORD_URL`.
+   Until `MEMBERS_URL` is set, the page shows "Members area coming soon" and the buttons stay hidden.
 
 ## Running it on your own computer
 
@@ -87,12 +101,14 @@ Without `CLOUDINARY_URL`, uploads are saved in the local `uploads/` folder. Only
 
 ```
 src/server.js        app setup, security headers, sessions
-src/routes/auth.js   signup (invite codes), login, logout, change password
-src/routes/posts.js  feed, posts, uploads, comments, profiles
-src/routes/admin.js  invite codes and member management
-src/db.js            database tables (created automatically on start)
-src/storage.js       Cloudinary / local file storage
-views/               page templates (EJS)
-public/              CSS and browser JS
-docs/                GitHub Pages landing page
+src/routes/auth.js     signup (invite codes), login, logout
+src/routes/account.js  profile picture, bio, change password
+src/routes/posts.js    feed, posts, uploads, reactions, pins, comments, profiles
+src/routes/admin.js    invite codes, ranks and member management
+src/uploads.js         shared upload handling (size and type limits)
+src/db.js              database tables (created and upgraded automatically on start)
+src/storage.js         Cloudinary / local file storage
+views/                 page templates (EJS)
+public/                CSS, browser JS, fonts, favicon
+docs/                  GitHub Pages landing page + Discord icons
 ```

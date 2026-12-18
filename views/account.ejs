@@ -1,20 +1,47 @@
 <%- include('partials/header') %>
-<section class="auth card">
-  <h1>Account</h1>
-  <p class="muted">Signed in as <strong><%= user.username %></strong><%= user.is_admin ? ' (admin)' : '' %>.</p>
-  <h2>Change password</h2>
+<div class="page-head">
+  <div>
+    <span class="kicker">// Signed in as <b><%= user.username %></b></span>
+    <h1>Account</h1>
+  </div>
+  <a class="btn btn-ghost btn-small" href="/u/<%= encodeURIComponent(user.username) %>">View my profile</a>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Profile</h2><% if (profile.rank) { %><span class="tag"><%= profile.rank %></span><% } %></div>
+  <form method="post" action="/account/profile" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="avatar-edit">
+      <div class="avatar-frame"><%- include('partials/avatar', { name: user.username, url: profile.avatar_url, size: 'md' }) %></div>
+      <label><span class="label-text">Profile picture</span>
+        <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp">
+        <small>JPG, PNG, GIF or WEBP, up to 5 MB. Cropped to a square.</small>
+      </label>
+    </div>
+    <% if (profile.avatar_url) { %>
+      <label class="check remove-avatar"><input type="checkbox" name="remove_avatar"> Remove my current picture</label>
+    <% } %>
+    <label><span class="label-text">Bio <span class="counter" data-counter-for="bio"></span></span>
+      <textarea id="bio" name="bio" rows="3" maxlength="300" placeholder="A line or two about you."><%= locals.bioDraft !== undefined ? bioDraft : profile.bio %></textarea>
+    </label>
+    <button class="btn" data-busy="Saving…">Save profile</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Change password</h2></div>
   <form method="post" action="/account/password">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label>Current password
+    <label><span class="label-text">Current password</span>
       <input type="password" name="current" required autocomplete="current-password">
     </label>
-    <label>New password
+    <label><span class="label-text">New password</span>
       <input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">
     </label>
-    <label>Confirm new password
+    <label><span class="label-text">Confirm new password</span>
       <input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password">
     </label>
-    <button class="btn btn-block">Update password</button>
+    <button class="btn btn-ghost">Update password</button>
   </form>
 </section>
 <%- include('partials/footer') %>

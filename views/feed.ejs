@@ -1,19 +1,28 @@
 <%- include('partials/header') %>
 <div class="page-head">
-  <h1>Feed</h1>
-  <a class="btn" href="/posts/new">+ New post</a>
+  <div>
+    <span class="kicker">// Channel <b>secure</b></span>
+    <h1>The Feed</h1>
+  </div>
+  <div class="stats">
+    <div class="stat"><b><%= stats.members %></b><span>Members</span></div>
+    <div class="stat"><b><%= stats.posts %></b><span>Posts</span></div>
+  </div>
 </div>
 <% if (!posts.length) { %>
   <div class="card empty">
-    <p>Nothing here yet<%= page > 1 ? ' on this page' : '' %>.</p>
-    <% if (page === 1) { %><a class="btn" href="/posts/new">Make the first post</a><% } %>
+    <h2>No intel yet</h2>
+    <p class="muted">Nothing posted<%= page > 1 ? ' on this page' : '' %>.</p>
+    <% if (page === 1) { %><a class="btn" href="/posts/new">Drop the first post</a><% } %>
   </div>
 <% } %>
-<% posts.forEach(function (post) { %>
-  <%- include('partials/post-card', { post: post }) %>
-<% }) %>
-<nav class="pager">
-  <% if (page > 1) { %><a class="btn btn-ghost" href="/?page=<%= page - 1 %>">← Newer</a><% } else { %><span></span><% } %>
-  <% if (hasMore) { %><a class="btn btn-ghost" href="/?page=<%= page + 1 %>">Older →</a><% } %>
+<div class="posts">
+  <% posts.forEach(function (post) { %>
+    <%- include('partials/post-card', { post: post }) %>
+  <% }) %>
+</div>
+<nav class="pager" aria-label="Pages">
+  <% if (page > 1) { %><a class="btn btn-ghost btn-small" href="/?page=<%= page - 1 %>">← Newer</a><% } else { %><span></span><% } %>
+  <% if (hasMore) { %><a class="btn btn-ghost btn-small" href="/?page=<%= page + 1 %>">Older →</a><% } %>
 </nav>
 <%- include('partials/footer') %>

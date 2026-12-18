@@ -5,7 +5,7 @@ const { query } = require('./db');
 async function loadUser(req, res, next) {
   res.locals.user = null;
   if (req.session.userId) {
-    const { rows } = await query('SELECT id, username, is_admin FROM users WHERE id = $1', [req.session.userId]);
+    const { rows } = await query('SELECT id, username, is_admin, rank, avatar_url FROM users WHERE id = $1', [req.session.userId]);
     if (rows[0]) {
       req.user = rows[0];
       res.locals.user = rows[0];
@@ -15,6 +15,8 @@ async function loadUser(req, res, next) {
   }
   if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
   res.locals.csrf = req.session.csrf;
+  res.locals.path = req.path;
+  res.locals.url = req.originalUrl;
   res.locals.flash = req.session.flash || null;
   delete req.session.flash;
   next();

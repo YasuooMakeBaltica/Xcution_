@@ -16,6 +16,7 @@ const config = {
   maxImageBytes: 10 * 1024 * 1024, // Cloudinary free plan limit for images
   maxVideoBytes: 100 * 1024 * 1024, // Cloudinary free plan limit for videos
   maxFilesPerPost: 8,
+  maxAvatarBytes: 5 * 1024 * 1024,
 };
 
 if (isProd && config.sessionSecret.length < 32) {
