@@ -1,4 +1,6 @@
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
 const PgSession = require('connect-pg-simple')(session);
@@ -27,6 +29,21 @@ app.locals.timeAgo = helpers.timeAgo;
 app.locals.REACTIONS = helpers.REACTIONS;
 app.locals.rankClass = helpers.rankClass;
 
+// Script and style links carry a fingerprint of the file (/app.js?v=1a2b3c),
+// so after every update browsers fetch the new file instead of a cached old one.
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const fingerprints = {};
+app.locals.asset = (file) => {
+  if (!(file in fingerprints)) {
+    try {
+      fingerprints[file] = crypto.createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, file))).digest('hex').slice(0, 10);
+    } catch {
+      fingerprints[file] = '';
+    }
+  }
+  return `/${file}${fingerprints[file] ? `?v=${fingerprints[file]}` : ''}`;
+};
+
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -44,7 +61,7 @@ app.use(helmet({
 }));
 
 app.get('/healthz', (req, res) => res.send('ok'));
-app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+app.use(express.static(PUBLIC_DIR, { maxAge: '1h' }));
 if (!config.cloudinaryEnabled) app.use('/uploads', express.static(storage.UPLOAD_DIR, { maxAge: '7d' }));
 
 app.use(express.urlencoded({ extended: false, limit: '100kb' }));

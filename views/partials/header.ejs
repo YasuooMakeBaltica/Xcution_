@@ -7,10 +7,10 @@
   <title><%= locals.title ? title + ' · ' : '' %><%= siteName %></title>
   <link rel="preload" href="/fonts/stencil-900.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/display-800.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script src="/lock.js" defer></script>
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="<%= asset('style.css') %>">
+  <link rel="icon" href="<%= asset('favicon.svg') %>" type="image/svg+xml">
+  <script src="<%= asset('lock.js') %>" defer></script>
+  <script src="<%= asset('app.js') %>" defer></script>
 </head>
 <body>
   <!-- "Worn" texture used by the big logo -->
