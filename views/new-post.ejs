@@ -1,0 +1,21 @@
+<%- include('partials/header') %>
+<section class="card">
+  <h1>New post</h1>
+  <form method="post" action="/posts" enctype="multipart/form-data" id="post-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Title
+      <input name="title" value="<%= form.title || '' %>" required maxlength="150" autofocus>
+    </label>
+    <label>Text <small>(optional if you attach media)</small>
+      <textarea name="body" rows="8" maxlength="20000"><%= form.body || '' %></textarea>
+    </label>
+    <label>Images / videos <small>(up to 8 files · images ≤ 10 MB · videos ≤ 100 MB)</small>
+      <input type="file" name="media" multiple
+             accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime"
+             data-preview="#preview">
+    </label>
+    <div id="preview" class="preview"></div>
+    <button class="btn btn-block" data-busy="Uploading…">Post</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

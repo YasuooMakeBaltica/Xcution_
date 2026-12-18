@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xcution</title>
+  <meta name="description" content="Xcution — members only.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    :root { --bg: #0b0b0d; --text: #ececf1; --muted: #8e8e9a; --accent: #e11d48; --accent-2: #ff4d6d; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 24px;
+      background: radial-gradient(ellipse at center, #2a0b14 0%, var(--bg) 60%);
+      color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    h1 { font-size: clamp(3rem, 13vw, 7rem); font-weight: 900; letter-spacing: .18em; margin: 0 0 8px; padding-left: .18em; }
+    h1 span { color: var(--accent); text-shadow: 0 0 40px rgba(225, 29, 72, .8); }
+    p { color: var(--muted); margin: 0 0 32px; font-size: 1.1rem; }
+    .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    a.btn { display: inline-block; padding: 12px 24px; border-radius: 8px; font-weight: 700; text-decoration: none; background: var(--accent); color: #fff; }
+    a.btn:hover { background: var(--accent-2); }
+    a.ghost { background: transparent; border: 1px solid #2a2a32; color: var(--text); }
+    a.ghost:hover { background: #1b1b21; }
+    .hidden { display: none !important; }
+    small { display: block; margin-top: 40px; color: #55555f; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1><span>X</span>CUTION</h1>
+    <p>Members only. Invite required.</p>
+    <div class="buttons">
+      <!-- Paste your Render URL (e.g. https://xcution.onrender.com) into MEMBERS_URL below. -->
+      <a class="btn hidden" id="members" href="#">Members area</a>
+      <!-- Paste your Discord invite link into DISCORD_URL below. -->
+      <a class="btn ghost hidden" id="discord" href="#" target="_blank" rel="noopener noreferrer">Join the Discord</a>
+    </div>
+    <small id="soon">Members area coming soon.</small>
+  </main>
+  <script>
+    var MEMBERS_URL = '';  // e.g. 'https://xcution.onrender.com'
+    var DISCORD_URL = '';  // e.g. 'https://discord.gg/yourcode'
+    if (MEMBERS_URL) {
+      var m = document.getElementById('members');
+      m.href = MEMBERS_URL; m.classList.remove('hidden');
+      document.getElementById('soon').classList.add('hidden');
+    }
+    if (DISCORD_URL) {
+      var d = document.getElementById('discord');
+      d.href = DISCORD_URL; d.classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>

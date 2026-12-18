@@ -1,0 +1,51 @@
+<%- include('partials/header') %>
+<article class="card post-full">
+  <div class="meta">
+    <a class="author" href="/u/<%= encodeURIComponent(post.username) %>"><%= post.username %></a>
+    <span class="dot">·</span>
+    <time datetime="<%= new Date(post.created_at).toISOString() %>" title="<%= new Date(post.created_at).toUTCString() %>"><%= timeAgo(post.created_at) %></time>
+    <% if (user.id === post.user_id || user.is_admin) { %>
+      <form method="post" action="/posts/<%= post.id %>/delete" class="inline push-right" data-confirm="Delete this post for good?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="link danger">Delete post</button>
+      </form>
+    <% } %>
+  </div>
+  <h1><%= post.title %></h1>
+  <% if (post.body) { %><div class="body"><%- formatText(post.body) %></div><% } %>
+  <% post.media.forEach(function (m) { %>
+    <figure class="media-full">
+      <% if (m.kind === 'image') { %>
+        <a href="<%= m.url %>" target="_blank" rel="noopener"><img src="<%= m.url %>" alt="" loading="lazy"></a>
+      <% } else { %>
+        <video src="<%= m.url %>" controls preload="metadata" playsinline></video>
+      <% } %>
+    </figure>
+  <% }) %>
+</article>
+
+<section class="card" id="comments">
+  <h2><%= comments.length %> comment<%= comments.length === 1 ? '' : 's' %></h2>
+  <% comments.forEach(function (c) { %>
+    <div class="comment">
+      <div class="meta">
+        <a class="author" href="/u/<%= encodeURIComponent(c.username) %>"><%= c.username %></a>
+        <span class="dot">·</span>
+        <time datetime="<%= new Date(c.created_at).toISOString() %>"><%= timeAgo(c.created_at) %></time>
+        <% if (user.id === c.user_id || user.is_admin) { %>
+          <form method="post" action="/comments/<%= c.id %>/delete" class="inline push-right" data-confirm="Delete this comment?">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="link danger">Delete</button>
+          </form>
+        <% } %>
+      </div>
+      <div class="body"><%- formatText(c.body) %></div>
+    </div>
+  <% }) %>
+  <form method="post" action="/posts/<%= post.id %>/comments" class="comment-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <textarea name="body" rows="3" maxlength="2000" required placeholder="Write a comment…"></textarea>
+    <button class="btn">Comment</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

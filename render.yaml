@@ -1,0 +1,24 @@
+# Render Blueprint: in Render, choose New > Blueprint and pick this repo.
+services:
+  - type: web
+    name: xcution
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL        # Neon connection string
+        sync: false
+      - key: CLOUDINARY_URL      # from the Cloudinary dashboard
+        sync: false
+      - key: ADMIN_SETUP_CODE    # makes the first account an admin
+        sync: false
+      - key: DISCORD_URL         # optional footer link
+        sync: false

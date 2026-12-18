@@ -1,0 +1,26 @@
+<%- include('partials/header') %>
+<section class="auth card">
+  <h1>Join <%= siteName %></h1>
+  <p class="muted">Members only. You need an invite code from an admin.</p>
+  <form method="post" action="/signup" autocomplete="on">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Username
+      <input name="username" value="<%= form.username || '' %>" required minlength="3" maxlength="20"
+             pattern="[A-Za-z0-9_.\-]{3,20}" autocomplete="username" autofocus>
+      <small>3–20 characters: letters, numbers, _ . or -</small>
+    </label>
+    <label>Password
+      <input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">
+    </label>
+    <label>Confirm password
+      <input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password">
+    </label>
+    <label>Invite code
+      <input name="invite" value="<%= form.invite || '' %>" required placeholder="XC-XXXX-XXXX-XXXX"
+             autocomplete="off" spellcheck="false" class="mono">
+    </label>
+    <button class="btn btn-block">Create account</button>
+  </form>
+  <p class="muted center">Already a member? <a href="/login">Log in</a></p>
+</section>
+<%- include('partials/footer') %>

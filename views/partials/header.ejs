@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= locals.title ? title + ' · ' : '' %><%= siteName %></title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="/"><span class="brand-x">X</span>CUTION</a>
+      <nav>
+        <% if (locals.user) { %>
+          <a href="/">Feed</a>
+          <a class="btn btn-small" href="/posts/new">+ New post</a>
+          <% if (user.is_admin) { %><a href="/admin">Admin</a><% } %>
+          <a href="/u/<%= encodeURIComponent(user.username) %>"><%= user.username %></a>
+          <a href="/account">Account</a>
+          <form method="post" action="/logout" class="inline">
+            <input type="hidden" name="_csrf" value="<%= locals.csrf %>">
+            <button class="link">Log out</button>
+          </form>
+        <% } else { %>
+          <a href="/login">Log in</a>
+          <a class="btn btn-small" href="/signup">Join</a>
+        <% } %>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <% if (locals.flash) { %>
+      <div class="alert alert-<%= flash.type %>"><%= flash.message %></div>
+    <% } %>
+    <% if (locals.error) { %>
+      <div class="alert alert-error"><%= error %></div>
+    <% } %>

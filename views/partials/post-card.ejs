@@ -1,0 +1,29 @@
+<article class="card post-card">
+  <div class="meta">
+    <a class="author" href="/u/<%= encodeURIComponent(post.username) %>"><%= post.username %></a>
+    <span class="dot">·</span>
+    <time datetime="<%= new Date(post.created_at).toISOString() %>"><%= timeAgo(post.created_at) %></time>
+  </div>
+  <h2><a href="/posts/<%= post.id %>"><%= post.title %></a></h2>
+  <% if (post.body) { %>
+    <div class="body clamp"><%- formatText(post.body) %></div>
+  <% } %>
+  <% if (post.media.length) { %>
+    <div class="media-grid media-<%= Math.min(post.media.length, 4) %>">
+      <% post.media.slice(0, 4).forEach(function (m, i) { %>
+        <a class="media-item" href="/posts/<%= post.id %>">
+          <% if (m.kind === 'image') { %>
+            <img src="<%= m.url %>" alt="" loading="lazy">
+          <% } else { %>
+            <video src="<%= m.url %>" preload="metadata" muted playsinline></video>
+            <span class="play">▶</span>
+          <% } %>
+          <% if (i === 3 && post.media.length > 4) { %><span class="more">+<%= post.media.length - 4 %></span><% } %>
+        </a>
+      <% }) %>
+    </div>
+  <% } %>
+  <div class="card-foot">
+    <a href="/posts/<%= post.id %>#comments">💬 <%= post.comment_count %> comment<%= post.comment_count === 1 ? '' : 's' %></a>
+  </div>
+</article>

@@ -1,0 +1,20 @@
+<%- include('partials/header') %>
+<section class="auth card">
+  <h1>Account</h1>
+  <p class="muted">Signed in as <strong><%= user.username %></strong><%= user.is_admin ? ' (admin)' : '' %>.</p>
+  <h2>Change password</h2>
+  <form method="post" action="/account/password">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Current password
+      <input type="password" name="current" required autocomplete="current-password">
+    </label>
+    <label>New password
+      <input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">
+    </label>
+    <label>Confirm new password
+      <input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password">
+    </label>
+    <button class="btn btn-block">Update password</button>
+  </form>
+</section>
+<%- include('partials/footer') %>
