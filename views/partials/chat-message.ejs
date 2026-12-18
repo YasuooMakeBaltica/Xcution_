@@ -1,0 +1,36 @@
+<% const ts = new Date(m.created_at); %>
+<% if (m.system) { %>
+<div class="msg-note" id="m<%= m.id %>" data-id="<%= m.id %>" data-user="<%= m.user_id %>" data-ts="<%= ts.getTime() %>" data-system>
+  <span><a href="/u/<%= encodeURIComponent(m.username) %>"><%= m.username %></a> <%= m.body %></span>
+  <time datetime="<%= ts.toISOString() %>" data-ago><%= timeAgo(ts) %></time>
+</div>
+<% } else { %>
+<div class="msg<%= m.cont ? ' cont' : '' %>" id="m<%= m.id %>" data-id="<%= m.id %>" data-user="<%= m.user_id %>" data-ts="<%= ts.getTime() %>">
+  <a class="msg-avatar" href="/u/<%= encodeURIComponent(m.username) %>" tabindex="-1" aria-hidden="true"><%- include('avatar', { name: m.username, url: m.author_avatar, size: 'sm' }) %></a>
+  <div class="msg-main">
+    <div class="msg-head">
+      <a class="author" href="/u/<%= encodeURIComponent(m.username) %>"><%= m.username %></a>
+      <% if (m.author_rank) { %><span class="tag <%= rankClass(m.author_rank) %>"><%= m.author_rank %></span><% } %>
+      <time datetime="<%= ts.toISOString() %>" title="<%= ts.toUTCString() %>" data-ago><%= timeAgo(ts) %></time>
+    </div>
+    <% if (m.body) { %><div class="msg-body body"><%- formatText(m.body) %></div><% } %>
+    <% if (m.media && m.media.length) { %>
+      <div class="msg-media<%= m.media.length > 1 ? ' msg-media-many' : '' %>">
+        <% m.media.forEach(function (f) { %>
+          <% if (f.kind === 'image') { %>
+            <img src="<%= f.url %>" alt="Picture from <%= m.username %>" loading="lazy" data-lightbox>
+          <% } else { %>
+            <video src="<%= f.url %>" controls preload="metadata" playsinline></video>
+          <% } %>
+        <% }) %>
+      </div>
+    <% } %>
+  </div>
+  <% if (canDelete) { %>
+    <form class="msg-delete" method="post" action="/chats/<%= chatId %>/messages/<%= m.id %>/delete" data-confirm="Delete this message?">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="link" title="Delete message">Delete</button>
+    </form>
+  <% } %>
+</div>
+<% } %>

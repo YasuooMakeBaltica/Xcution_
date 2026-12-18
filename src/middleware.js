@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { query } = require('./db');
+const chats = require('./chats');
 
 // Loads the logged-in user (if any) and exposes common values to templates.
 async function loadUser(req, res, next) {
@@ -9,6 +10,10 @@ async function loadUser(req, res, next) {
     if (rows[0]) {
       req.user = rows[0];
       res.locals.user = rows[0];
+      // Unread chat messages for the nav badge, only when showing a page.
+      if (req.method === 'GET' && req.accepts(['html', 'json', 'text/event-stream']) === 'html') {
+        res.locals.unreadChats = await chats.unreadTotal(req.user);
+      }
     } else {
       delete req.session.userId; // account was deleted
     }

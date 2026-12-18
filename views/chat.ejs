@@ -1,0 +1,106 @@
+<%- include('partials/header', { mainClass: 'main-chat' }) %>
+<section class="chat" data-chat="<%= chat.id %>" data-csrf="<%= csrf %>"<%= before ? ' data-history' : '' %>>
+  <header class="chat-head">
+    <a class="chat-back" href="/chats" title="All chats" aria-label="All chats">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </a>
+    <div class="chat-title">
+      <h1><%= chat.name %></h1>
+      <span class="muted"><%= subtitle %></span>
+    </div>
+    <details class="chat-people">
+      <summary class="btn btn-small btn-ghost">People</summary>
+      <div class="people-panel">
+        <ul class="people-list">
+          <% people.forEach(function (p) { %>
+            <li>
+              <a class="who" href="/u/<%= encodeURIComponent(p.username) %>">
+                <%- include('partials/avatar', { name: p.username, url: p.avatar_url, size: 'xs' }) %>
+                <span><%= p.username %></span>
+              </a>
+              <% if (p.rank) { %><span class="tag <%= rankClass(p.rank) %>"><%= p.rank %></span><% } %>
+              <% if (chat.kind === 'group' && p.id === chat.owner_id) { %><span class="tag">Owner</span><% } %>
+              <% if (canManage && p.id !== chat.owner_id && p.id !== user.id) { %>
+                <form method="post" action="/chats/<%= chat.id %>/members/<%= p.id %>/remove" class="inline push" data-confirm="Remove <%= p.username %> from <%= chat.name %>?">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button class="link danger">Remove</button>
+                </form>
+              <% } %>
+            </li>
+          <% }) %>
+        </ul>
+
+        <% if (chat.kind === 'group') { %>
+          <% if (addable.length) { %>
+            <form method="post" action="/chats/<%= chat.id %>/members" class="people-add">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <p class="label-text">Add people</p>
+              <div class="pick-list pick-list-sm">
+                <% addable.forEach(function (m) { %>
+                  <label class="pick-item">
+                    <input type="checkbox" name="members" value="<%= m.id %>">
+                    <%- include('partials/avatar', { name: m.username, url: m.avatar_url, size: 'xs' }) %>
+                    <span class="pick-name"><%= m.username %></span>
+                  </label>
+                <% }) %>
+              </div>
+              <button class="btn btn-small">Add</button>
+            </form>
+          <% } %>
+          <% if (canManage) { %>
+            <form method="post" action="/chats/<%= chat.id %>/rename" class="people-rename">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <label class="sr-only" for="chat-name">Group name</label>
+              <input id="chat-name" name="name" maxlength="40" value="<%= chat.name %>" required>
+              <button class="btn btn-small btn-ghost">Rename</button>
+            </form>
+          <% } %>
+          <div class="people-actions">
+            <form method="post" action="/chats/<%= chat.id %>/leave" class="inline" data-confirm="Leave <%= chat.name %>?<%= people.length === 1 ? ' You are the last one here, so the group will be deleted.' : '' %>">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="link">Leave group</button>
+            </form>
+            <% if (canManage) { %>
+              <form method="post" action="/chats/<%= chat.id %>/delete" class="inline" data-confirm="Delete <%= chat.name %> and all its messages for everyone? This can't be undone.">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <button class="link danger">Delete group</button>
+              </form>
+            <% } %>
+          </div>
+        <% } %>
+      </div>
+    </details>
+  </header>
+
+  <div class="msgs-scroll" tabindex="0" aria-label="Messages">
+    <div class="msgs" role="log" aria-live="polite" aria-relevant="additions">
+      <% if (hasMore) { %>
+        <a class="load-older" href="/chats/<%= chat.id %>?before=<%= messages[0].id %>">Load older messages</a>
+      <% } %>
+      <% if (!messages.length) { %>
+        <p class="msgs-empty muted"><%= before ? 'No older messages.' : 'No messages yet. Say something.' %></p>
+      <% } %>
+      <%- include('partials/chat-messages', { messages: messages, chatId: chat.id, csrf: csrf }) %>
+      <% if (before) { %>
+        <a class="load-newer" href="/chats/<%= chat.id %>">Jump to newest messages</a>
+      <% } %>
+    </div>
+  </div>
+
+  <button type="button" class="new-below" hidden>New messages</button>
+  <div class="chat-error alert alert-error" role="alert" hidden></div>
+  <div id="chat-preview" class="preview chat-preview"></div>
+  <form class="composer" method="post" action="/chats/<%= chat.id %>/messages" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label class="attach" title="Attach pictures or videos (up to <%= maxFiles %>)">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      <span class="sr-only">Attach pictures or videos</span>
+      <input type="file" name="media" multiple
+             accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime"
+             data-preview="#chat-preview" data-max="<%= maxFiles %>">
+    </label>
+    <textarea name="body" rows="1" maxlength="2000" placeholder="Message <%= chat.name %>" aria-label="Message <%= chat.name %>"></textarea>
+    <button class="btn btn-small send">Send</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

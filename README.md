@@ -1,7 +1,7 @@
 # Xcution
 
-Members-only blog for the crew. Members need an **invite code** from an admin to sign up.
-Once they're in, they can post text, images and videos, and comment on each other's posts.
+Members-only blog and chat for the crew. Members need an **invite code** from an admin to sign up.
+Once they're in, they can post text, images and videos, comment on each other's posts, and talk in live group chats.
 
 ## Features
 
@@ -10,7 +10,8 @@ Once they're in, they can post text, images and videos, and comment on each othe
   - generate invite codes, with an optional note and an option to make the new member an admin
   - see who used each code
   - revoke codes that haven't been used
-  - set member **ranks** (e.g. Boss, Underboss, Enforcer, Soldier, or anything up to 24 characters), shown as dog-tag badges next to their name
+  - set member **ranks**, shown as a badge next to their name. The Discord roles come with their Discord colors:
+    Lightborn, Xcutioner, Judge, Jury and Fullbringer. Any other rank (up to 24 characters) shows as a gray badge.
   - promote or demote admins
   - remove members
 - **Posts:** title, text (links become clickable) and up to 8 images/videos each
@@ -19,6 +20,14 @@ Once they're in, they can post text, images and videos, and comment on each othe
   - click an image to view it full screen
 - **Reactions:** 🔥 💀 💯 😂 on every post, toggled instantly
 - **Comments** on every post
+- **Chats** (`/chats`), with messages showing up live without refreshing:
+  - **Public:** every member
+  - **Admins:** admins only
+  - **Group chats:** any member can start one and add people. Only the people in it can see it, admins included.
+    Anyone in a group can add people. The owner (or an admin in the group) can remove people, rename it or delete it.
+  - text, plus up to 4 pictures/videos per message (same size limits as posts)
+  - unread counts in the top bar and on the chat list
+  - members delete their own messages; admins and group owners can delete any message in their chat
 - **Pinned posts:** admins pin announcements to the top of the feed (they get a 📌 Pinned label)
 - **Profiles** at `/u/<username>`: profile picture, bio (up to 300 characters), rank, post and comment counts
 - Members can delete their own posts and comments. Admins can delete anyone's.
@@ -106,6 +115,9 @@ src/routes/auth.js     signup (invite codes), login, logout
 src/routes/account.js  profile picture, bio, change password
 src/routes/posts.js    feed, posts, uploads, reactions, pins, comments, profiles
 src/routes/admin.js    invite codes, ranks and member management
+src/routes/chats.js    chat pages, sending, live updates, group settings
+src/chats.js           chat data and who-can-do-what rules
+src/chat-hub.js        keeps track of open chat pages and pushes new messages to them
 src/uploads.js         shared upload handling (size and type limits)
 src/db.js              database tables (created and upgraded automatically on start)
 src/storage.js         Cloudinary / local file storage

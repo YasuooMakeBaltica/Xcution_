@@ -1,0 +1,377 @@
+const express = require('express');
+const { query, withTransaction } = require('../db');
+const config = require('../config');
+const storage = require('../storage');
+const chats = require('../chats');
+const hub = require('../chat-hub');
+const { flash, requireLogin, csrfValid } = require('../middleware');
+const { uploader, cleanupTemp } = require('../uploads');
+
+const router = express.Router();
+router.use('/chats', requireLogin);
+
+const uploadChatMedia = uploader({ field: 'media', maxFiles: config.maxFilesPerMessage });
+const MAX_MESSAGE = 2000;
+const MAX_NAME = 40;
+const MAX_OWNED_GROUPS = 30;
+
+// Whole positive numbers only, so odd input never reaches the database.
+function toId(value) {
+  const n = /^\d{1,10}$/.test(String(value)) ? Number(value) : 0;
+  return n > 0 && n <= 2147483647 ? n : null;
+}
+
+function idList(value) {
+  return [...new Set([].concat(value || []).map(toId).filter(Boolean))].slice(0, 200);
+}
+
+function cleanName(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').slice(0, MAX_NAME);
+}
+
+function wantsJson(req) {
+  return (req.get('accept') || '').includes('application/json');
+}
+
+function notFound(req, res) {
+  if (wantsJson(req)) return res.status(404).json({ error: "That chat doesn't exist or you're not in it." });
+  res.status(404).render('error', { title: 'Not found', message: "That chat doesn't exist or you're not in it." });
+}
+
+function forbidden(req, res, message) {
+  if (wantsJson(req)) return res.status(403).json({ error: message });
+  res.status(403).render('error', { title: 'Not allowed', message });
+}
+
+// The chat in the URL, if this member may open it.
+async function chatFor(req) {
+  const id = toId(req.params.id);
+  const chat = id && (await chats.findChat(id));
+  return chat && (await chats.canAccess(chat, req.user)) ? chat : null;
+}
+
+function render(app, view, locals) {
+  return new Promise((resolve, reject) => {
+    app.render(view, locals, (err, html) => (err ? reject(err) : resolve(html)));
+  });
+}
+
+function renderMessage(app, m, chatId, canDelete, csrf) {
+  return render(app, 'partials/chat-message', { m, chatId, canDelete, csrf });
+}
+
+// Pushes a new message to everyone who has the chat open.
+async function broadcast(app, chat, message) {
+  const [html, modHtml] = await Promise.all([
+    renderMessage(app, message, chat.id, false, ''),
+    renderMessage(app, message, chat.id, true, hub.CSRF_SLOT),
+  ]);
+  hub.publishMessage(chat.id, {
+    id: message.id, html, modHtml,
+    canDelete: (viewer) => chats.canDeleteMessage(chat, { id: viewer.userId, is_admin: viewer.isAdmin }, message),
+  });
+}
+
+async function note(app, chat, userId, text) {
+  const id = await chats.addSystemNote(chat.id, userId, text);
+  await broadcast(app, chat, await chats.loadMessage(id));
+}
+
+function namesText(names) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+// Small per-member limit so nobody can flood a chat.
+const recentSends = new Map();
+function sendingTooFast(userId) {
+  const now = Date.now();
+  const times = (recentSends.get(userId) || []).filter((t) => now - t < 10000);
+  times.push(now);
+  recentSends.set(userId, times);
+  return times.length > 12;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, times] of recentSends) if (!times.some((t) => now - t < 10000)) recentSends.delete(key);
+}, 60000).unref();
+
+function describeChat(chat, count) {
+  if (chat.kind === 'public') return `Everyone · ${count} member${count === 1 ? '' : 's'}`;
+  if (chat.kind === 'admins') return `Admins only · ${count}`;
+  return `${count} member${count === 1 ? '' : 's'}`;
+}
+
+// ---------- Pages ----------
+
+router.get('/chats', async (req, res) => {
+  const list = await chats.listChats(req.user);
+  for (const c of list) {
+    c.subtitle = { public: 'Everyone', admins: 'Admins only' }[c.kind] ||
+      `${c.member_count} member${c.member_count === 1 ? '' : 's'}`;
+    if (c.last_at) {
+      const who = c.last_user_id === req.user.id ? 'You' : c.last_user;
+      if (c.last_system) c.preview = `${who} ${c.last_body}`;
+      else c.preview = `${who}: ${c.last_body || (c.media_count > 1 ? `${c.media_count} files` : 'Sent a file')}`;
+    }
+  }
+  res.render('chats', { title: 'Chats', chats: list });
+});
+
+router.get('/chats/new', async (req, res) => {
+  const { rows: members } = await query(
+    'SELECT id, username, rank, avatar_url FROM users WHERE id <> $1 ORDER BY LOWER(username)', [req.user.id]);
+  res.render('new-chat', { title: 'New group', members, form: { name: '', members: [] } });
+});
+
+router.post('/chats', async (req, res) => {
+  const name = cleanName(req.body.name);
+  const picked = idList(req.body.members).filter((id) => id !== req.user.id);
+  const fail = async (message) => {
+    const { rows: members } = await query(
+      'SELECT id, username, rank, avatar_url FROM users WHERE id <> $1 ORDER BY LOWER(username)', [req.user.id]);
+    res.status(400).render('new-chat', { title: 'New group', members, form: { name, members: picked }, error: message });
+  };
+  if (!name) return fail('Give the group a name.');
+  const { rows: people } = await query('SELECT id, username FROM users WHERE id = ANY($1) ORDER BY LOWER(username)', [picked]);
+  if (!people.length) return fail('Pick at least one person to add.');
+  const { rows: [{ n: owned }] } = await query("SELECT COUNT(*)::int AS n FROM chats WHERE kind = 'group' AND owner_id = $1", [req.user.id]);
+  if (owned >= MAX_OWNED_GROUPS) return fail(`You already run ${owned} groups. Delete one before making another.`);
+
+  const chatId = await withTransaction(async (db) => {
+    const { rows: [chat] } = await db.query(
+      "INSERT INTO chats (name, kind, owner_id) VALUES ($1, 'group', $2) RETURNING id", [name, req.user.id]);
+    await db.query('INSERT INTO chat_members (chat_id, user_id) VALUES ($1, $2)', [chat.id, req.user.id]);
+    for (const p of people) await db.query('INSERT INTO chat_members (chat_id, user_id) VALUES ($1, $2)', [chat.id, p.id]);
+    const { rows: [msg] } = await db.query(
+      'INSERT INTO chat_messages (chat_id, user_id, body, system) VALUES ($1, $2, $3, TRUE) RETURNING id',
+      [chat.id, req.user.id, `started the group with ${namesText(people.map((p) => p.username))}`]);
+    await db.query('INSERT INTO chat_reads (chat_id, user_id, last_read_id) VALUES ($1, $2, $3)', [chat.id, req.user.id, msg.id]);
+    return chat.id;
+  });
+  res.redirect(`/chats/${chatId}`);
+});
+
+router.get('/chats/:id', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  const before = toId(req.query.before);
+  const { messages, hasMore } = await chats.loadPage(chat.id, before);
+  for (const m of messages) m.canDelete = chats.canDeleteMessage(chat, req.user, m);
+
+  // "Load older" asks for the page before the first message it has.
+  if (wantsJson(req)) {
+    const html = await render(req.app, 'partials/chat-messages', { messages, chatId: chat.id, csrf: res.locals.csrf });
+    return res.json({ html, hasMore, firstId: messages.length ? messages[0].id : null });
+  }
+
+  if (!before && messages.length) {
+    await chats.markRead(chat.id, req.user.id, messages[messages.length - 1].id);
+    res.locals.unreadChats = await chats.unreadTotal(req.user);
+  }
+  const people = await chats.listPeople(chat);
+  let addable = [];
+  if (chat.kind === 'group') {
+    ({ rows: addable } = await query(
+      `SELECT id, username, rank, avatar_url FROM users
+       WHERE id NOT IN (SELECT user_id FROM chat_members WHERE chat_id = $1) ORDER BY LOWER(username)`, [chat.id]));
+  }
+  res.render('chat', {
+    title: chat.name, chat, messages, hasMore, before, people, addable,
+    subtitle: describeChat(chat, people.length),
+    canManage: chats.canManage(chat, req.user),
+    maxFiles: config.maxFilesPerMessage,
+  });
+});
+
+// Live updates for an open chat page (Server-Sent Events).
+router.get('/chats/:id/stream', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return res.status(404).end();
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write('retry: 3000\n\n');
+  const csrf = req.session.csrf;
+  const stop = hub.join(chat.id, { res, userId: req.user.id, isAdmin: req.user.is_admin, csrf });
+  req.on('close', stop);
+
+  // Catch up on anything sent since the page loaded, or since the connection dropped.
+  const since = req.get('last-event-id') !== undefined ? req.get('last-event-id') : req.query.after;
+  if (since === undefined || (since !== '0' && !toId(since))) return;
+  for (const m of await chats.loadAfter(chat.id, toId(since) || 0)) {
+    if (res.writableEnded) return;
+    const html = await renderMessage(req.app, m, chat.id, chats.canDeleteMessage(chat, req.user, m), csrf);
+    hub.send(res, 'msg', { id: m.id, html }, m.id);
+  }
+});
+
+// ---------- Messages ----------
+
+router.post('/chats/:id/messages', uploadChatMedia, async (req, res) => {
+  const files = req.uploadedFiles;
+  const json = wantsJson(req);
+  const fail = async (status, message) => {
+    await cleanupTemp(files);
+    if (json) return res.status(status).json({ error: message });
+    flash(req, 'error', message);
+    res.redirect(`/chats/${toId(req.params.id) || ''}`);
+  };
+  if (!csrfValid(req)) return fail(403, 'This page expired. Refresh it and try again.');
+  const chat = await chatFor(req);
+  if (!chat) {
+    await cleanupTemp(files);
+    return notFound(req, res);
+  }
+  const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
+  if (req.uploadError) return fail(400, req.uploadError);
+  if (body.length > MAX_MESSAGE) return fail(400, 'Messages can be up to 2,000 characters.');
+  if (!body && !files.length) return fail(400, 'Type a message or attach a picture or video.');
+  const bigImage = files.find((f) => storage.kindOf(f.mimetype) === 'image' && f.size > config.maxImageBytes);
+  if (bigImage) return fail(400, `"${bigImage.originalname}" is over the 10 MB image limit.`);
+  if (sendingTooFast(req.user.id)) return fail(429, "You're sending messages too fast. Wait a few seconds.");
+
+  const saved = [];
+  try {
+    for (const file of files) saved.push(await storage.save(file, { chat: true }));
+  } catch (err) {
+    console.error('Chat upload failed:', err);
+    await Promise.all(saved.map((s) => storage.remove(s.storageId)));
+    return fail(502, 'Could not upload your files. Please try again.');
+  } finally {
+    await cleanupTemp(files);
+  }
+
+  const messageId = await withTransaction(async (db) => {
+    const { rows: [m] } = await db.query(
+      'INSERT INTO chat_messages (chat_id, user_id, body) VALUES ($1, $2, $3) RETURNING id', [chat.id, req.user.id, body]);
+    for (const [i, s] of saved.entries()) {
+      await db.query('INSERT INTO chat_media (message_id, kind, url, storage_id, position) VALUES ($1, $2, $3, $4, $5)',
+        [m.id, s.kind, s.url, s.storageId, i]);
+    }
+    return m.id;
+  });
+  await chats.markRead(chat.id, req.user.id, messageId);
+  const message = await chats.loadMessage(messageId);
+  await broadcast(req.app, chat, message);
+
+  if (!json) return res.redirect(`/chats/${chat.id}`);
+  res.json({ id: messageId, html: await renderMessage(req.app, message, chat.id, true, res.locals.csrf) });
+});
+
+router.post('/chats/:id/messages/:mid/delete', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  const mid = toId(req.params.mid);
+  const { rows: [m] } = await query('SELECT id, user_id, system FROM chat_messages WHERE id = $1 AND chat_id = $2', [mid, chat.id]);
+  if (m) {
+    if (!chats.canDeleteMessage(chat, req.user, m)) return forbidden(req, res, "You can't delete someone else's message.");
+    await chats.removeMessageFiles('m.id = $1', [m.id]);
+    await query('DELETE FROM chat_messages WHERE id = $1', [m.id]);
+    hub.publish(chat.id, 'delete', { id: m.id });
+  }
+  if (wantsJson(req)) return res.json({ ok: true, id: mid });
+  res.redirect(`/chats/${chat.id}`);
+});
+
+// The page calls this while it's open and new messages arrive.
+router.post('/chats/:id/read', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  const upTo = toId(req.body.upTo);
+  if (upTo) {
+    const { rows: [{ max }] } = await query('SELECT COALESCE(MAX(id), 0) AS max FROM chat_messages WHERE chat_id = $1', [chat.id]);
+    await chats.markRead(chat.id, req.user.id, Math.min(upTo, max));
+  }
+  res.status(204).end();
+});
+
+// ---------- Group settings ----------
+
+async function groupFor(req, res) {
+  const chat = await chatFor(req);
+  if (!chat) {
+    notFound(req, res);
+    return null;
+  }
+  if (chat.kind !== 'group') {
+    forbidden(req, res, 'Only group chats have these settings.');
+    return null;
+  }
+  return chat;
+}
+
+router.post('/chats/:id/members', async (req, res) => {
+  const chat = await groupFor(req, res);
+  if (!chat) return;
+  const ids = idList(req.body.members);
+  const { rows: added } = await query(`
+    INSERT INTO chat_members (chat_id, user_id)
+    SELECT $1, u.id FROM users u WHERE u.id = ANY($2)
+    ON CONFLICT DO NOTHING RETURNING user_id`, [chat.id, ids]);
+  if (!added.length) {
+    flash(req, 'error', 'Pick someone to add.');
+    return res.redirect(`/chats/${chat.id}`);
+  }
+  const { rows: names } = await query('SELECT username FROM users WHERE id = ANY($1) ORDER BY LOWER(username)',
+    [added.map((a) => a.user_id)]);
+  await note(req.app, chat, req.user.id, `added ${namesText(names.map((n) => n.username))}`);
+  res.redirect(`/chats/${chat.id}`);
+});
+
+router.post('/chats/:id/members/:uid/remove', async (req, res) => {
+  const chat = await groupFor(req, res);
+  if (!chat) return;
+  const uid = toId(req.params.uid);
+  if (!chats.canManage(chat, req.user)) return forbidden(req, res, 'Only the group owner or an admin can remove people.');
+  if (uid === chat.owner_id) return forbidden(req, res, "The group owner can't be removed.");
+  if (uid === req.user.id) return forbidden(req, res, 'Use "Leave group" to leave.');
+  const { rows: [gone] } = await query(`
+    DELETE FROM chat_members cm USING users u
+    WHERE cm.chat_id = $1 AND cm.user_id = $2 AND u.id = cm.user_id RETURNING u.username`, [chat.id, uid]);
+  if (gone) {
+    await note(req.app, chat, req.user.id, `removed ${gone.username}`);
+    await chats.afterMemberGone(chat, uid);
+  }
+  res.redirect(`/chats/${chat.id}`);
+});
+
+router.post('/chats/:id/leave', async (req, res) => {
+  const chat = await groupFor(req, res);
+  if (!chat) return;
+  await note(req.app, chat, req.user.id, 'left the group');
+  await query('DELETE FROM chat_members WHERE chat_id = $1 AND user_id = $2', [chat.id, req.user.id]);
+  await chats.afterMemberGone(chat, req.user.id);
+  flash(req, 'success', `You left ${chat.name}.`);
+  res.redirect('/chats');
+});
+
+router.post('/chats/:id/rename', async (req, res) => {
+  const chat = await groupFor(req, res);
+  if (!chat) return;
+  if (!chats.canManage(chat, req.user)) return forbidden(req, res, 'Only the group owner or an admin can rename it.');
+  const name = cleanName(req.body.name);
+  if (!name) {
+    flash(req, 'error', 'Group names need at least one character.');
+    return res.redirect(`/chats/${chat.id}`);
+  }
+  if (name !== chat.name) {
+    await query('UPDATE chats SET name = $1 WHERE id = $2', [name, chat.id]);
+    await note(req.app, chat, req.user.id, `renamed the group to "${name}"`);
+  }
+  res.redirect(`/chats/${chat.id}`);
+});
+
+router.post('/chats/:id/delete', async (req, res) => {
+  const chat = await groupFor(req, res);
+  if (!chat) return;
+  if (!chats.canManage(chat, req.user)) return forbidden(req, res, 'Only the group owner or an admin can delete it.');
+  await chats.deleteChat(chat.id, 'This group was deleted.');
+  flash(req, 'success', `Deleted ${chat.name}.`);
+  res.redirect('/chats');
+});
+
+module.exports = router;

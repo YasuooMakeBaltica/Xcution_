@@ -59,6 +59,14 @@ function validatePassword(password) {
 const REACTIONS = ['🔥', '💀', '💯', '😂'];
 
 // Suggested ranks shown in the admin panel (admins can type anything).
-const RANK_SUGGESTIONS = ['Boss', 'Underboss', 'Enforcer', 'Lieutenant', 'Soldier', 'Recruit'];
+// Ranks match the Discord server's roles, highest first. Each one gets its
+// Discord color (see .rank-* in style.css). Custom ranks are still allowed
+// and show as a plain gray tag.
+const RANK_SUGGESTIONS = ['Lightborn', 'Xcutioner', 'Judge', 'Jury', 'Fullbringer'];
+const RANK_CLASSES = new Map(RANK_SUGGESTIONS.map((r) => [r.toLowerCase(), 'rank-' + r.toLowerCase()]));
 
-module.exports = { REACTIONS, RANK_SUGGESTIONS, escapeHtml, formatText, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext, validatePassword };
+function rankClass(rank) {
+  return RANK_CLASSES.get(String(rank || '').trim().toLowerCase()) || '';
+}
+
+module.exports = { REACTIONS, RANK_SUGGESTIONS, rankClass, escapeHtml, formatText, timeAgo, generateInviteCode, normalizeInviteCode, safeEqual, safeNext, validatePassword };

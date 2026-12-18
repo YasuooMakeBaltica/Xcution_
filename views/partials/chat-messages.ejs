@@ -1,0 +1,1 @@
+<% messages.forEach(function (m) { %><%- include('chat-message', { m: m, chatId: chatId, canDelete: m.canDelete, csrf: csrf }) %><% }) %>

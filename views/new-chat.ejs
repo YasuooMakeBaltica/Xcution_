@@ -1,0 +1,35 @@
+<%- include('partials/header') %>
+<section class="card">
+  <h1>New group</h1>
+  <p class="muted">Only the people you add can see this group. Anyone in it can add more people later.</p>
+  <form method="post" action="/chats">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>
+      <span class="label-text">Group name</span>
+      <input name="name" maxlength="40" required value="<%= form.name %>" placeholder="e.g. Night crew" autocomplete="off">
+    </label>
+    <fieldset class="pick">
+      <legend class="label-text">Add people</legend>
+      <% if (members.length) { %>
+        <input type="search" class="pick-filter" placeholder="Search members" aria-label="Search members" data-filter="#pick-list" hidden>
+        <div class="pick-list" id="pick-list">
+          <% members.forEach(function (m) { %>
+            <label class="pick-item" data-name="<%= m.username.toLowerCase() %>">
+              <input type="checkbox" name="members" value="<%= m.id %>"<%= form.members.includes(m.id) ? ' checked' : '' %>>
+              <%- include('partials/avatar', { name: m.username, url: m.avatar_url, size: 'xs' }) %>
+              <span class="pick-name"><%= m.username %></span>
+              <% if (m.rank) { %><span class="tag <%= rankClass(m.rank) %>"><%= m.rank %></span><% } %>
+            </label>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <p class="muted">There's nobody else here yet. Invite some members first.</p>
+      <% } %>
+    </fieldset>
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="/chats">Cancel</a>
+      <button class="btn"<%= members.length ? '' : ' disabled' %>>Create group</button>
+    </div>
+  </form>
+</section>
+<%- include('partials/footer') %>

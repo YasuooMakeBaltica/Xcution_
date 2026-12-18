@@ -95,6 +95,56 @@ async function migrate() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (post_id, user_id, emoji)
     );
+
+    -- Group chats. "public" (every member) and "admins" (admins only) exist
+    -- once each; "group" chats are made by members and only their people see them.
+    CREATE TABLE IF NOT EXISTS chats (
+      id         SERIAL PRIMARY KEY,
+      name       TEXT NOT NULL,
+      kind       TEXT NOT NULL CHECK (kind IN ('public', 'admins', 'group')),
+      owner_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS chats_fixed_kind ON chats (kind) WHERE kind <> 'group';
+
+    CREATE TABLE IF NOT EXISTS chat_members (
+      chat_id  INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (chat_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS chat_members_user ON chat_members (user_id);
+
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id         SERIAL PRIMARY KEY,
+      chat_id    INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body       TEXT NOT NULL DEFAULT '',
+      system     BOOLEAN NOT NULL DEFAULT FALSE, -- "Bob added Jim" style notes
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS chat_messages_chat ON chat_messages (chat_id, id);
+    CREATE INDEX IF NOT EXISTS chat_messages_user ON chat_messages (user_id);
+
+    CREATE TABLE IF NOT EXISTS chat_media (
+      id         SERIAL PRIMARY KEY,
+      message_id INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+      kind       TEXT NOT NULL CHECK (kind IN ('image', 'video')),
+      url        TEXT NOT NULL,
+      storage_id TEXT NOT NULL,
+      position   INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS chat_media_message ON chat_media (message_id);
+
+    -- How far each member has read, for unread counts.
+    CREATE TABLE IF NOT EXISTS chat_reads (
+      chat_id      INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      last_read_id INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (chat_id, user_id)
+    );
+
+    INSERT INTO chats (name, kind) VALUES ('Public', 'public'), ('Admins', 'admins') ON CONFLICT DO NOTHING;
   `);
 }
 

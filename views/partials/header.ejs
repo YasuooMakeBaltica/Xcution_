@@ -29,6 +29,7 @@
         <% const p = locals.path || ''; %>
         <% if (locals.user) { %>
           <a class="nav-link<%= p === '/' ? ' active' : '' %>" href="/">Feed</a>
+          <a class="nav-link nav-chats<%= p.startsWith('/chats') ? ' active' : '' %>" href="/chats">Chats<% if (locals.unreadChats) { %><span class="badge" aria-label="<%= unreadChats %> unread"><%= unreadChats > 99 ? '99+' : unreadChats %></span><% } %></a>
           <% if (user.is_admin) { %><a class="nav-link<%= p.startsWith('/admin') ? ' active' : '' %>" href="/admin">Admin</a><% } %>
           <a class="nav-link nav-user<%= p.toLowerCase() === '/u/' + user.username.toLowerCase() ? ' active' : '' %>" href="/u/<%= encodeURIComponent(user.username) %>">
             <%- include('avatar', { name: user.username, url: user.avatar_url, size: 'xs' }) %><span><%= user.username %></span>
@@ -46,7 +47,7 @@
       </nav>
     </div>
   </header>
-  <main class="wrap">
+  <main class="wrap<%= locals.mainClass ? ' ' + mainClass : '' %>">
     <% if (locals.flash) { %>
       <div class="alert alert-<%= flash.type %>" role="status"><%= flash.message %></div>
     <% } %>

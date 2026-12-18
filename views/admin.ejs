@@ -78,6 +78,7 @@
             <form method="post" action="/admin/members/<%= m.id %>/rank" class="rank-form">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
               <label class="sr-only" for="rank-<%= m.id %>">Rank for <%= m.username %></label>
+              <span class="rank-dot <%= rankClass(m.rank) %>" aria-hidden="true"></span>
               <input id="rank-<%= m.id %>" name="rank" value="<%= m.rank %>" maxlength="24" list="rank-options" placeholder="No rank">
               <button class="btn btn-small btn-ghost">Set</button>
             </form>
@@ -93,7 +94,7 @@
             </form>
             <% if (m.id !== user.id) { %>
               <form method="post" action="/admin/members/<%= m.id %>/delete" class="inline"
-                    data-confirm="Remove <%= m.username %> and delete ALL their posts and comments? This can't be undone.">
+                    data-confirm="Remove <%= m.username %> and delete ALL their posts, comments and chat messages? This can't be undone.">
                 <input type="hidden" name="_csrf" value="<%= csrf %>">
                 <button class="link danger">Remove</button>
               </form>

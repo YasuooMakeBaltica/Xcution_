@@ -12,6 +12,7 @@ const authRoutes = require('./routes/auth');
 const { router: postRoutes } = require('./routes/posts');
 const adminRoutes = require('./routes/admin');
 const accountRoutes = require('./routes/account');
+const chatRoutes = require('./routes/chats');
 
 const app = express();
 app.set('trust proxy', 1); // Render sits behind a proxy
@@ -24,6 +25,7 @@ app.locals.discordUrl = config.discordUrl;
 app.locals.formatText = helpers.formatText;
 app.locals.timeAgo = helpers.timeAgo;
 app.locals.REACTIONS = helpers.REACTIONS;
+app.locals.rankClass = helpers.rankClass;
 
 app.use(helmet({
   contentSecurityPolicy: {
@@ -65,6 +67,7 @@ app.use(csrfProtect);
 app.use(authRoutes);
 app.use(accountRoutes);
 app.use('/admin', adminRoutes);
+app.use(chatRoutes);
 app.use(postRoutes);
 
 app.use((req, res) => {
