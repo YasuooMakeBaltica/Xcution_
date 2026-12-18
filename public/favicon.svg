@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64">
 <defs>
-<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset=".5" stop-color="#22c55e"/><stop offset="1" stop-color="#15803d"/></linearGradient>
+<linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fafafa"/><stop offset=".5" stop-color="#d4d4d8"/><stop offset="1" stop-color="#71717a"/></linearGradient>
 <path id="x" transform="translate(17.6 55) scale(0.02875 -0.02875) translate(-23 0)" d="M23 0 215 618H445L427 394L317 0ZM49 1600H343L447 1226L473 952H663L939 0H645L539 394L513 688H339ZM543 1022 559 1226 659 1600H953L785 1022Z"/>
 </defs>
-<rect width="64" height="64" rx="12" fill="#050706"/>
-<use xlink:href="#x" href="#x" x="2.2" y="2.2" fill="#052e16"/>
-<use xlink:href="#x" href="#x" x="1.1" y="1.1" fill="#14532d"/>
+<rect width="64" height="64" rx="12" fill="#0b0b0c"/>
+<use xlink:href="#x" href="#x" x="2.2" y="2.2" fill="#18181b"/>
+<use xlink:href="#x" href="#x" x="1.1" y="1.1" fill="#3f3f46"/>
 <use xlink:href="#x" href="#x" fill="url(#g)"/>
 </svg>

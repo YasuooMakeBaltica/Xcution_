@@ -32,8 +32,8 @@ Once they're in, they can post text, images and videos, and comment on each othe
 
 ## Look and feel
 
-Clean and minimal: plain dark background, simple rounded cards and a green accent. Headings use stencil lettering, and the
-green X logo looks worn/scuffed when big and clean when small. Animations are kept light: the logo stamps in with a shine,
+Clean and minimal: plain dark background, simple rounded cards and a light silver-gray accent. Headings use stencil
+lettering, and the silver X logo looks worn/scuffed when big and clean when small. Animations are kept light: the logo stamps in with a shine,
 cards fade in as you scroll, and reactions pop when you tap them.
 
 - Fonts: [Big Shoulders Stencil Display and Big Shoulders Display](https://github.com/xotypeco/big_shoulders),
