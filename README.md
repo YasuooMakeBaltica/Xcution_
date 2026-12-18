@@ -53,7 +53,7 @@ Once they're in, they can post text, images and videos, comment on each other's 
   like any other app, and no app store is needed.
   - Android: **Install app** (menu bar, pop-up or Account page) downloads the XCUTION app (`XCUTION.apk`).
     Open it and tap Install. Android may ask to allow Chrome to install apps, which is normal outside the Play Store.
-    The app opens the live site full screen, so it never needs updating when the site changes (see `android/README.md`)
+    The app shows the live site full screen, so it never needs updating when the site changes (see `android/README.md`)
   - iPhone: in Safari, tap Share, then **Add to Home Screen**
   - the app stores only the site's look (styles, scripts, fonts, icons) and a "No connection" page on the phone.
     Pages, posts, chats and pictures always come fresh from the server.

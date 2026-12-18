@@ -3,4 +3,14 @@
     <string name="appName">XCUTION</string>
     <string name="shortcutChats">Chats</string>
     <string name="shortcutPost">New post</string>
+    <string name="waking">Waking up the server… this can take up to a minute.</string>
+    <string name="offline">Can\'t reach XCUTION. Check your Wi-Fi or data.</string>
+    <string name="tryAgain">Try again</string>
+    <string name="noWebView">This phone\'s web view (Android System WebView or Chrome) is missing or updating. Update it from the Play Store, then open XCUTION again.</string>
+    <string name="openInBrowser">Open in browser</string>
+    <string name="crashTitle">XCUTION closed unexpectedly</string>
+    <string name="crashIntro">Last time the app closed because of this error. Screenshot it or tap Copy and send it to whoever runs the site.</string>
+    <string name="copy">Copy</string>
+    <string name="ok">OK</string>
+    <string name="copied">Copied</string>
 </resources>

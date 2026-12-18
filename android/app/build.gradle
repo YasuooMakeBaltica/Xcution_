@@ -17,19 +17,13 @@ android {
 
     defaultConfig {
         applicationId 'com.xcution.app'
-        minSdk 24
+        minSdk 23
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
 
         resValue 'string', 'siteHost', siteHost
         resValue 'string', 'launchUrl', siteUrl
-        resValue 'string', 'webManifestUrl', "${siteUrl}manifest.webmanifest"
-        resValue 'string', 'providerAuthority', 'com.xcution.app.fileprovider'
-        resValue 'string', 'assetStatements', """
-            [{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"],
-               \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://${siteHost}\\"}}]
-        """
         manifestPlaceholders = [siteHost: siteHost]
     }
 
@@ -46,9 +40,7 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            minifyEnabled false
             signingConfig signingConfigs.release
         }
     }
@@ -57,8 +49,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-}
-
-dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
 }

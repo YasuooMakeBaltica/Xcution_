@@ -210,7 +210,9 @@ document.addEventListener('submit', async (e) => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
-  const installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  // Installed: opened from the home screen, or inside the XCUTION Android app.
+  const installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true ||
+    /XcutionApp\//.test(navigator.userAgent);
   document.querySelectorAll('[data-app-installed]').forEach((el) => { el.hidden = !installed; });
   document.querySelectorAll('[data-app-steps]').forEach((el) => { el.hidden = installed; });
   if (installed) return;

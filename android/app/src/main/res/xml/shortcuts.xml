@@ -8,7 +8,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.xcution.app"
-            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:targetClass="com.xcution.app.MainActivity"
             android:data="https://xcution-6ufh.onrender.com/chats" />
     </shortcut>
     <shortcut
@@ -19,7 +19,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.xcution.app"
-            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:targetClass="com.xcution.app.MainActivity"
             android:data="https://xcution-6ufh.onrender.com/posts/new" />
     </shortcut>
 </shortcuts>
