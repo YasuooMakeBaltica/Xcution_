@@ -85,6 +85,33 @@ migrate()
     });
   })
   .catch((err) => {
-    console.error('Could not set up the database:', err.message);
+    console.error(`Could not set up the database${dbLocation()}: ${describeDbError(err)}`);
     process.exit(1);
   });
+
+// Where we tried to connect, without the password.
+function dbLocation() {
+  try {
+    const url = new URL(config.databaseUrl);
+    return ` at ${url.hostname}${url.port ? `:${url.port}` : ''}${url.pathname}`;
+  } catch {
+    return '';
+  }
+}
+
+// Some connection errors (e.g. several addresses all refusing) have an empty
+// message, so include codes, the errors inside them, and a hint for common causes.
+function describeDbError(err) {
+  const inner = Array.isArray(err.errors) ? err.errors : [];
+  const codes = [err.code, ...inner.map((e) => e.code)].filter(Boolean);
+  const text = [err.message, ...inner.map((e) => e.message)].filter(Boolean).join('; ') || String(err);
+  const hints = {
+    ECONNREFUSED: 'Nothing is accepting connections at that address. Check DATABASE_URL is your Neon connection string.',
+    ENOTFOUND: 'That database address does not exist. Copy the connection string from Neon again.',
+    ETIMEDOUT: 'The database did not answer in time. Check the address in DATABASE_URL.',
+    '28P01': 'Wrong database username or password. Copy the connection string from Neon again.',
+    '3D000': 'That database name does not exist. Copy the connection string from Neon again.',
+  };
+  const hint = codes.map((code) => hints[code]).find(Boolean);
+  return hint ? `${text}\n${hint}` : text;
+}
