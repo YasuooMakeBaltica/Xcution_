@@ -201,6 +201,38 @@ document.addEventListener('submit', async (e) => {
   form.submit();
 });
 
+// ---- Install as an app ----
+// The service worker makes the site installable and shows a "no connection"
+// page when offline. Android's Chrome then offers the install, which our
+// "Install app" buttons trigger. iPhones install from Safari's Share menu.
+(() => {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+  const installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  document.querySelectorAll('[data-app-installed]').forEach((el) => { el.hidden = !installed; });
+  document.querySelectorAll('[data-app-steps]').forEach((el) => { el.hidden = installed; });
+
+  let offer = null;
+  const showButtons = (show) => document.querySelectorAll('[data-install]').forEach((b) => { b.hidden = !show; });
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    offer = e;
+    showButtons(true);
+  });
+  window.addEventListener('appinstalled', () => {
+    offer = null;
+    showButtons(false);
+  });
+  document.addEventListener('click', async (e) => {
+    if (!e.target.closest('[data-install]') || !offer) return;
+    const prompt = offer;
+    offer = null; // each offer can only be shown once
+    showButtons(false);
+    await prompt.prompt();
+  });
+})();
+
 // ---- Chats: end-to-end encrypted, live, sent without reloading ----
 const chatBox = document.querySelector('[data-chat]');
 if (chatBox) setUpChat(chatBox);

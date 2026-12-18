@@ -61,7 +61,36 @@ app.use(helmet({
 }));
 
 app.get('/healthz', (req, res) => res.send('ok'));
-app.use(express.static(PUBLIC_DIR, { maxAge: '1h' }));
+
+// Installable app: the service worker (see service-worker.js) and the page it
+// shows when the phone is offline. The worker's file list uses the current
+// fingerprints, so each update ships a new worker that replaces the old files.
+const OFFLINE_VIEW = path.join(__dirname, '..', 'views', 'offline.ejs');
+let serviceWorker = null;
+function buildServiceWorker() {
+  const asset = app.locals.asset;
+  const files = [asset('style.css'), asset('app.js'), asset('lock.js'), asset('favicon.svg'),
+    '/fonts/stencil-900.woff2', '/fonts/display-800.woff2', '/icons/icon-192.png'];
+  const version = crypto.createHash('sha256')
+    .update(files.join('|')).update(fs.readFileSync(OFFLINE_VIEW))
+    .digest('hex').slice(0, 10);
+  return fs.readFileSync(path.join(__dirname, 'service-worker.js'), 'utf8')
+    .replace("'__VERSION__'", JSON.stringify(version))
+    .replace('__FILES__', JSON.stringify(files));
+}
+app.get('/sw.js', (req, res) => {
+  if (!serviceWorker) serviceWorker = buildServiceWorker();
+  res.set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+  res.send(serviceWorker);
+});
+app.get('/offline', (req, res) => res.render('offline'));
+
+app.use(express.static(PUBLIC_DIR, {
+  maxAge: '1h',
+  setHeaders(res, file) {
+    if (file.endsWith('.webmanifest')) res.set('Cache-Control', 'no-cache');
+  },
+}));
 if (!config.cloudinaryEnabled) app.use('/uploads', express.static(storage.UPLOAD_DIR, { maxAge: '7d' }));
 
 app.use(express.urlencoded({ extended: false, limit: '100kb' }));

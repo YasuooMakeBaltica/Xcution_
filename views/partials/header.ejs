@@ -9,6 +9,10 @@
   <link rel="preload" href="/fonts/display-800.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="<%= asset('style.css') %>">
   <link rel="icon" href="<%= asset('favicon.svg') %>" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="XCUTION">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <script src="<%= asset('lock.js') %>" defer></script>
   <script src="<%= asset('app.js') %>" defer></script>
 </head>
@@ -40,8 +44,10 @@
             <input type="hidden" name="_csrf" value="<%= locals.csrf %>">
             <button class="link">Log out</button>
           </form>
+          <button class="link nav-install" type="button" data-install hidden>Install app</button>
           <a class="btn btn-small" href="/posts/new">+ New post</a>
         <% } else { %>
+          <button class="link nav-install" type="button" data-install hidden>Install app</button>
           <a class="nav-link<%= p === '/login' ? ' active' : '' %>" href="/login">Log in</a>
           <a class="btn btn-small" href="/signup">Join</a>
         <% } %>

@@ -49,6 +49,12 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - repeated wrong logins are rate-limited
   - all user text is escaped, so nobody can inject scripts
   - a strict Content Security Policy (CSP) limits what pages can load
+- **Installable app:** members can put the site on their home screen. It then opens full screen with the X icon,
+  like any other app, and no app store is needed.
+  - Android: Chrome shows an **Install app** button in the menu bar (also on the Account page), or use Chrome's ⋮ menu
+  - iPhone: in Safari, tap Share, then **Add to Home Screen**
+  - the app stores only the site's look (styles, scripts, fonts, icons) and a "No connection" page on the phone.
+    Pages, posts, chats and pictures always come fresh from the server.
 - **Works without JavaScript**, and turns animations off for people who choose "reduce motion" on their device
 
 ## Look and feel
@@ -131,6 +137,8 @@ src/routes/chats.js    chat pages, sending, live updates, group settings
 src/chats.js           chat data and who-can-do-what rules
 src/chat-hub.js        keeps track of open chat pages and pushes new messages to them
 public/lock.js         chat encryption in the browser (passphrase keys, scrambling, key storage)
+src/service-worker.js  makes the site installable and shows the offline page (served at /sw.js)
+public/manifest.webmanifest  app name, colors and home-screen icons (public/icons/)
 src/uploads.js         shared upload handling (size and type limits)
 src/db.js              database tables (created and upgraded automatically on start)
 src/storage.js         Cloudinary / local file storage

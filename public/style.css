@@ -615,6 +615,20 @@ main.main-chat + .footer-wrap { display: none; }
 }
 
 /* ==========================================================================
+   Installable app
+   ========================================================================== */
+.nav .nav-install { color: var(--text-2); }
+.nav .nav-install:hover { color: #fff; }
+.app-card .muted { margin: 0 0 14px; line-height: 1.55; }
+.app-card [data-install] { margin-bottom: 14px; }
+.app-steps { margin: 0; padding-left: 18px; color: var(--text-2); line-height: 1.6; font-size: .93rem; }
+.app-steps li + li { margin-top: 6px; }
+.app-installed { margin: 0; color: var(--text); font-weight: 600; }
+.offline { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
+.offline .card { width: 100%; max-width: 460px; }
+.offline .card p { margin: 10px 0 22px; line-height: 1.55; }
+
+/* ==========================================================================
    Small screens
    ========================================================================== */
 @media (max-width: 640px) {

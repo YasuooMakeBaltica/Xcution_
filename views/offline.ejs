@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0c">
+  <title>No connection · <%= siteName %></title>
+  <link rel="stylesheet" href="<%= asset('style.css') %>">
+  <link rel="icon" href="<%= asset('favicon.svg') %>" type="image/svg+xml">
+</head>
+<body>
+  <main class="wrap offline">
+    <%- include('partials/logo', { size: 'lg', worn: false }) %>
+    <section class="card empty">
+      <h2>No connection</h2>
+      <p class="muted">Your phone is offline, so <%= siteName %> can't load right now. Check your Wi-Fi or data and try again.</p>
+      <a class="btn" href="">Try again</a>
+    </section>
+  </main>
+</body>
+</html>
