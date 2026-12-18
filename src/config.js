@@ -54,6 +54,12 @@ const config = {
   adminSetupCode: (process.env.ADMIN_SETUP_CODE || '').trim(),
   cloudinaryEnabled: Boolean(cloudinaryUrl),
   siteName: process.env.SITE_NAME || 'Xcution',
+  // The Android app (android/ folder): its id and the fingerprint of the key it's
+  // signed with. The site publishes these so phones let the app open it full screen.
+  androidApp: {
+    packageName: 'com.xcution.app',
+    certFingerprint: '6A:44:FD:52:CA:57:A7:93:A7:6A:C3:64:AE:00:FC:F0:2E:8E:C8:B2:E2:35:2C:4A:B7:29:69:F8:50:E8:86:62',
+  },
   discordUrl: (process.env.DISCORD_URL || '').trim(),
   maxImageBytes: 10 * 1024 * 1024, // Cloudinary free plan limit for images
   maxVideoBytes: 100 * 1024 * 1024, // Cloudinary free plan limit for videos

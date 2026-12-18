@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="chats"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcutChats">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.xcution.app"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:data="https://xcution-6ufh.onrender.com/chats" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new-post"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcutPost">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.xcution.app"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:data="https://xcution-6ufh.onrender.com/posts/new" />
+    </shortcut>
+</shortcuts>

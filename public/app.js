@@ -202,11 +202,10 @@ document.addEventListener('submit', async (e) => {
 });
 
 // ---- Install as an app ----
-// The service worker makes the site installable and shows a "no connection"
-// page when offline. On phones an "Install app" button and a small pop-up
-// offer the app. When Chrome allows a one-tap install they trigger it;
-// otherwise (Chrome waits until you've used the site for a bit, and iPhones
-// never allow it) they show the steps for the phone's own menu.
+// On Android, "Install app" downloads the XCUTION app (an .apk file, made from
+// android/ in the repo). iPhones add the site from Safari's Share menu, and
+// computers use the browser's own install (the service worker below makes the
+// site installable and shows a "no connection" page when offline).
 (() => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -216,21 +215,23 @@ document.addEventListener('submit', async (e) => {
   document.querySelectorAll('[data-app-steps]').forEach((el) => { el.hidden = installed; });
   if (installed) return;
 
+  const APK = '/download/xcution.apk';
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua);
-  const phone = ios || android;
   const sheet = document.querySelector('[data-install-sheet]');
   const memory = {
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } },
   };
-  let offer = null;
+  let offer = null; // the browser's own one-tap install (computers)
+  let downloaded = false;
   let sheetTimer = null;
 
-  // Steps with some words in bold: ['Tap ', ['⋮'], ' then ...'].
-  const steps = (parts) => {
+  // A line with some words in bold: ['Tap ', ['Share'], ' then ...'].
+  const line = (parts, note) => {
     const p = document.createElement('p');
+    if (note) p.className = 'install-note';
     parts.forEach((part) => {
       if (Array.isArray(part)) {
         const b = document.createElement('strong');
@@ -242,28 +243,40 @@ document.addEventListener('submit', async (e) => {
     });
     return p;
   };
-  const howTo = () => {
-    if (ios) return [steps(['Tap ', ['Share'], ' (the square with an arrow) in Safari, then ', ['Add to Home Screen'], ', then ', ['Add'], '.'])];
-    if (android) {
-      return [
-        steps(['Tap ', ['⋮'], ' at the top right of Chrome, then ', ['Add to Home screen'], ' (or ', ['Install app'], '), then ', ['Install'], '.']),
-        steps(['Using another browser? Open this page in Chrome first.']),
-      ];
+
+  // What the pop-up says, and its main button (null = no button).
+  const sheetContent = () => {
+    if (android && downloaded) {
+      return {
+        lines: [
+          line(['If Chrome asks whether to keep the file, tap ', ['Download'], '.']),
+          line(['Open ', ['XCUTION.apk'], ' from the notification or your Downloads, then tap ', ['Install'], '.']),
+          line(['If your phone asks, allow Chrome to install apps. A warning about an unknown app is normal for apps that aren\'t from the Play Store.'], true),
+        ],
+        button: null,
+      };
     }
-    return [steps(['Use your browser\'s menu or the install icon in the address bar.'])];
+    if (android) {
+      return { lines: [line(['Download the app and open it from your home screen, full screen like any other app.'])], button: 'Download' };
+    }
+    if (offer) return { lines: [line(['Opens full screen from your home screen, like any other app.'])], button: 'Install' };
+    if (ios) return { lines: [line(['Tap ', ['Share'], ' (the square with an arrow) in Safari, then ', ['Add to Home Screen'], ', then ', ['Add'], '.'])], button: null };
+    return { lines: [line(['Use your browser\'s menu or the install icon in the address bar.'])], button: null };
   };
 
   const showButtons = () => {
-    const show = !!offer || (phone && memory.get('xc-app') !== 'installed');
+    const show = android || !!offer || (ios && memory.get('xc-app') !== 'installed');
     document.querySelectorAll('[data-install]').forEach((b) => { b.hidden = !show; });
   };
 
   const fillSheet = () => {
     if (!sheet) return;
-    const body = sheet.querySelector('[data-install-how]');
-    body.replaceChildren(...(offer ? [steps(['Opens full screen from your home screen, like any other app.'])] : howTo()));
-    sheet.querySelector('[data-install-go]').hidden = !offer;
-    sheet.querySelector('[data-install-close]').textContent = offer ? 'Not now' : 'Got it';
+    const { lines, button } = sheetContent();
+    sheet.querySelector('[data-install-how]').replaceChildren(...lines);
+    const go = sheet.querySelector('[data-install-go]');
+    go.hidden = !button;
+    go.textContent = button || '';
+    sheet.querySelector('[data-install-close]').textContent = button ? 'Not now' : 'Got it';
   };
   const openSheet = () => {
     if (!sheet) return;
@@ -276,6 +289,17 @@ document.addEventListener('submit', async (e) => {
   };
 
   const install = async () => {
+    if (android) {
+      const link = document.createElement('a');
+      link.href = APK;
+      link.download = 'XCUTION.apk';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      downloaded = true;
+      memory.set('xc-app', 'downloaded');
+      return openSheet(); // what to do with the file
+    }
     if (!offer) return openSheet();
     const prompt = offer;
     offer = null; // each offer can only be used once
@@ -288,7 +312,7 @@ document.addEventListener('submit', async (e) => {
   };
 
   window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
+    e.preventDefault(); // we show our own button instead of Chrome's banner
     offer = e;
     showButtons();
     if (sheet && !sheet.hidden) fillSheet();
@@ -309,9 +333,9 @@ document.addEventListener('submit', async (e) => {
 
   showButtons();
   // Offer the app by itself on phones once logged in, but not over a chat's
-  // message box, and not again for a week after "Not now".
+  // message box, not after it was downloaded, and not again for a week after "Not now".
   const later = Number(memory.get('xc-app-later')) || 0;
-  if (phone && sheet && memory.get('xc-app') !== 'installed' && Date.now() - later > 7 * 24 * 3600 * 1000 &&
+  if ((android || ios) && sheet && !memory.get('xc-app') && Date.now() - later > 7 * 24 * 3600 * 1000 &&
       document.querySelector('.nav-user') && !document.querySelector('.main-chat')) {
     sheetTimer = setTimeout(openSheet, 1200);
   }

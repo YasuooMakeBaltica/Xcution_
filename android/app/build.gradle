@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The site the app opens. Change it here if the site ever moves.
+def siteHost = 'xcution-6ufh.onrender.com'
+def siteUrl = "https://${siteHost}/"
+
+// Signing key (kept out of git). See android/README.md.
+def keystoreProps = new Properties()
+def keystoreFile = rootProject.file('keystore.properties')
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
+
+android {
+    namespace 'com.xcution.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.xcution.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+
+        resValue 'string', 'siteHost', siteHost
+        resValue 'string', 'launchUrl', siteUrl
+        resValue 'string', 'webManifestUrl', "${siteUrl}manifest.webmanifest"
+        resValue 'string', 'providerAuthority', 'com.xcution.app.fileprovider'
+        resValue 'string', 'assetStatements', """
+            [{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"],
+               \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://${siteHost}\\"}}]
+        """
+        manifestPlaceholders = [siteHost: siteHost]
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreProps['storeFile']) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

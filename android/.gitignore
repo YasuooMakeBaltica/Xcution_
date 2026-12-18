@@ -1,0 +1,9 @@
+# Build output
+.gradle/
+build/
+app/build/
+local.properties
+# The app's signing key and its passwords: keep these safe and never commit them.
+*.jks
+*.keystore
+keystore.properties

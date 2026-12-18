@@ -633,7 +633,8 @@ main.main-chat + .footer-wrap { display: none; }
 .install-sheet img { border-radius: 12px; }
 .install-text strong { display: block; color: #fff; margin-bottom: 4px; }
 .install-text p { margin: 0; color: var(--text-2); font-size: .9rem; line-height: 1.5; }
-.install-text p + p { margin-top: 6px; color: var(--muted); }
+.install-text p + p { margin-top: 6px; }
+.install-text p.install-note { color: var(--muted); font-size: .85rem; }
 .install-text p strong { display: inline; margin: 0; color: var(--text); }
 .install-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 18px; }
 .install-actions button.link { color: var(--text-2); }

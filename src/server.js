@@ -85,10 +85,23 @@ app.get('/sw.js', (req, res) => {
 });
 app.get('/offline', (req, res) => res.render('offline'));
 
+// Proves the Android app belongs to this site, so it opens without an address bar.
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  res.json([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: config.androidApp.packageName,
+      sha256_cert_fingerprints: [config.androidApp.certFingerprint],
+    },
+  }]);
+});
+
 app.use(express.static(PUBLIC_DIR, {
   maxAge: '1h',
   setHeaders(res, file) {
     if (file.endsWith('.webmanifest')) res.set('Cache-Control', 'no-cache');
+    if (file.endsWith('.apk')) res.set({ 'Cache-Control': 'no-cache', 'Content-Disposition': 'attachment; filename="XCUTION.apk"' });
   },
 }));
 if (!config.cloudinaryEnabled) app.use('/uploads', express.static(storage.UPLOAD_DIR, { maxAge: '7d' }));
