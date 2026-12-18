@@ -12,6 +12,7 @@ const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const backup = require('../backup');
 const { csrfValid } = require('../middleware');
+const { endSessions } = require('../sessions');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -66,6 +67,7 @@ router.post('/members/:id/role', async (req, res) => {
     return res.redirect('/admin');
   }
   await query('UPDATE users SET is_admin = $1 WHERE id = $2', [makeAdmin, id]);
+  hub.setAdmin(id, makeAdmin);
   if (!makeAdmin) hub.kick(await chats.adminsChatId(), id, 'You are no longer an admin.');
   flash(req, 'success', makeAdmin ? 'Member promoted to admin.' : 'Admin role removed.');
   res.redirect('/admin');
@@ -90,7 +92,7 @@ router.post('/members/:id/delete', async (req, res) => {
   await chats.cleanUpForRemovedUser(id);
   const { rows: [gone] } = await query('DELETE FROM users WHERE id = $1 RETURNING avatar_storage_id', [id]);
   if (gone && gone.avatar_storage_id) await storage.remove(gone.avatar_storage_id);
-  // Their sessions stop working on the next request, because loadUser finds no user.
+  await endSessions(id, { reason: 'Your account was removed.' });
   flash(req, 'success', 'Member removed, along with their posts, comments and chat messages.');
   res.redirect('/admin');
 });

@@ -4,7 +4,7 @@ const config = require('../config');
 const storage = require('../storage');
 const chats = require('../chats');
 const hub = require('../chat-hub');
-const { flash, requireLogin, csrfValid } = require('../middleware');
+const { flash, requireLogin, csrfValid, rateLimit } = require('../middleware');
 const { uploader, cleanupTemp } = require('../uploads');
 
 const router = express.Router();
@@ -95,19 +95,9 @@ function namesText(names) {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-// Small per-member limit so nobody can flood a chat.
-const recentSends = new Map();
-function sendingTooFast(userId) {
-  const now = Date.now();
-  const times = (recentSends.get(userId) || []).filter((t) => now - t < 10000);
-  times.push(now);
-  recentSends.set(userId, times);
-  return times.length > 12;
-}
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, times] of recentSends) if (!times.some((t) => now - t < 10000)) recentSends.delete(key);
-}, 60000).unref();
+// Small per-member limits so nobody can flood a chat or the chat list.
+const sendLimit = rateLimit({ max: 12, windowMs: 10 * 1000 });
+const groupLimit = rateLimit({ max: 10, windowMs: 60 * 60 * 1000 });
 
 function describeChat(chat, count) {
   if (chat.kind === 'public') return `Everyone · ${count} member${count === 1 ? '' : 's'}`;
@@ -151,6 +141,7 @@ router.post('/chats', async (req, res) => {
   if (!people.length) return fail('Pick at least one person to add.');
   const { rows: [{ n: owned }] } = await query("SELECT COUNT(*)::int AS n FROM chats WHERE kind = 'group' AND owner_id = $1", [req.user.id]);
   if (owned >= MAX_OWNED_GROUPS) return fail(`You already run ${owned} groups. Delete one before making another.`);
+  if (groupLimit.hit(req.user.id)) return fail("You've made a lot of groups in the last hour. Try again later.");
 
   const chatId = await withTransaction(async (db) => {
     const { rows: [chat] } = await db.query(
@@ -215,7 +206,7 @@ router.get('/chats/:id/stream', async (req, res) => {
   });
   res.write('retry: 3000\n\n');
   const csrf = req.session.csrf;
-  const stop = hub.join(chat.id, { res, userId: req.user.id, isAdmin: req.user.is_admin, csrf });
+  const stop = hub.join(chat.id, { res, userId: req.user.id, isAdmin: req.user.is_admin, csrf, sid: req.sessionID });
   req.on('close', stop);
 
   // Catch up on anything sent since the page loaded, or since the connection dropped.
@@ -257,7 +248,7 @@ router.post('/chats/:id/messages', uploadChatMedia, async (req, res) => {
   if (files.some((f) => f.size > config.maxEncryptedBytes)) {
     return fail(400, `Files in encrypted chats can be up to ${config.maxEncryptedBytes / 1024 / 1024} MB each.`);
   }
-  if (sendingTooFast(req.user.id)) return fail(429, "You're sending messages too fast. Wait a few seconds.");
+  if (sendLimit.hit(req.user.id)) return fail(429, "You're sending messages too fast. Wait a few seconds.");
 
   const saved = [];
   try {

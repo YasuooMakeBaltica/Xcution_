@@ -7,7 +7,8 @@ const path = require('path');
 const crypto = require('crypto');
 const config = require('./config');
 
-const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
+// UPLOAD_DIR is only set by the automated tests, to keep their files out of the way.
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
 
 const EXTENSIONS = {
   'image/jpeg': '.jpg',

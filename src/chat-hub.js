@@ -3,10 +3,18 @@
 // Render free plan runs.
 
 const CSRF_SLOT = '__XC_CSRF__';
+const MAX_STREAMS_PER_MEMBER = 12; // open chat tabs per member; the oldest closes first
 const streams = new Map(); // chatId -> Set of viewers
+let joined = 0;
 
-// viewer: { res, userId, isAdmin, csrf }
+// viewer: { res, userId, isAdmin, csrf, sid }
 function join(chatId, viewer) {
+  viewer.order = ++joined;
+  const mine = everyViewer().filter((v) => v.viewer.userId === viewer.userId);
+  if (mine.length >= MAX_STREAMS_PER_MEMBER) {
+    const oldest = mine.reduce((a, b) => (a.viewer.order < b.viewer.order ? a : b));
+    close(oldest.chatId, oldest.viewer, 'This chat is open in too many tabs.');
+  }
   if (!streams.has(chatId)) streams.set(chatId, new Set());
   streams.get(chatId).add(viewer);
   return () => leave(chatId, viewer);
@@ -17,6 +25,12 @@ function leave(chatId, viewer) {
   if (!set) return;
   set.delete(viewer);
   if (!set.size) streams.delete(chatId);
+}
+
+function everyViewer() {
+  const out = [];
+  for (const [chatId, set] of streams) for (const viewer of set) out.push({ chatId, viewer });
+  return out;
 }
 
 function send(res, event, data, id) {
@@ -36,23 +50,40 @@ function publish(chatId, event, data) {
   for (const viewer of streams.get(chatId) || []) send(viewer.res, event, data);
 }
 
-// Closes streams for someone who lost access (left, removed, demoted, deleted).
+function close(chatId, viewer, reason) {
+  send(viewer.res, 'gone', { reason });
+  viewer.res.end();
+  leave(chatId, viewer);
+}
+
+// Closes every stream that matches, telling the page why.
+function kickWhere(match, reason) {
+  for (const { chatId, viewer } of everyViewer()) if (match(viewer, chatId)) close(chatId, viewer, reason);
+}
+
+// Someone lost access to a chat (left, removed, demoted, deleted). No userId: everyone.
 function kick(chatId, userId, reason) {
-  for (const viewer of [...(streams.get(chatId) || [])]) {
-    if (userId && viewer.userId !== userId) continue;
-    send(viewer.res, 'gone', { reason });
-    viewer.res.end();
-    leave(chatId, viewer);
-  }
+  kickWhere((v, id) => id === chatId && (!userId || v.userId === userId), reason);
 }
 
-function kickEverywhere(userId, reason) {
-  for (const chatId of [...streams.keys()]) kick(chatId, userId, reason);
+// All of a member's open chats, except those on the login `exceptSid` (if given).
+function kickEverywhere(userId, reason, exceptSid) {
+  kickWhere((v) => v.userId === userId && (!exceptSid || v.sid !== exceptSid), reason);
 }
 
-// After a backup is restored, every open chat page reconnects from scratch.
+// The open chats of one login, e.g. when it logs out.
+function kickSession(sid, reason) {
+  if (sid) kickWhere((v) => v.sid === sid, reason);
+}
+
+// After a backup is restored, every open chat page starts over.
 function kickAll() {
-  for (const chatId of [...streams.keys()]) kick(chatId, null, 'restored');
+  kickWhere(() => true, 'The site was restored from a backup.');
+}
+
+// Keeps moderation buttons in step when someone gains or loses the admin role.
+function setAdmin(userId, isAdmin) {
+  for (const { viewer } of everyViewer()) if (viewer.userId === userId) viewer.isAdmin = isAdmin;
 }
 
 // Comment lines keep proxies from closing quiet connections.
@@ -60,4 +91,4 @@ setInterval(() => {
   for (const set of streams.values()) for (const viewer of set) viewer.res.write(': ping\n\n');
 }, 25000).unref();
 
-module.exports = { CSRF_SLOT, join, send, publishMessage, publish, kick, kickEverywhere, kickAll };
+module.exports = { CSRF_SLOT, join, send, publishMessage, publish, kick, kickEverywhere, kickSession, kickAll, setAdmin };

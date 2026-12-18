@@ -3,7 +3,9 @@ const bcrypt = require('bcryptjs');
 const { query } = require('../db');
 const storage = require('../storage');
 const config = require('../config');
-const { flash, requireLogin, csrfValid } = require('../middleware');
+const { flash, requireLogin, csrfValid, tooManyAttempts, recordFailure, clearFailures } = require('../middleware');
+const hub = require('../chat-hub');
+const { endSessions } = require('../sessions');
 const { uploader, cleanupTemp } = require('../uploads');
 const { validatePassword } = require('../helpers');
 
@@ -59,15 +61,33 @@ router.post('/account/profile', uploadAvatar, async (req, res) => {
   res.redirect('/account');
 });
 
+// Changing the password also logs out every other device, in case someone
+// else knew the old one.
 router.post('/account/password', async (req, res) => {
-  const fail = (message) => renderAccount(req, res, 400, { error: message });
+  const fail = (status, message) => renderAccount(req, res, status, { error: message });
+  const key = `password|${req.user.id}`;
+  if (tooManyAttempts(key)) return fail(429, 'Too many wrong passwords. Try again in 15 minutes.');
   const { rows } = await query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
-  if (!(await bcrypt.compare(String(req.body.current || ''), rows[0].password_hash))) return fail('Current password is wrong.');
+  if (!(await bcrypt.compare(String(req.body.current || ''), rows[0].password_hash))) {
+    recordFailure(key);
+    return fail(400, 'Current password is wrong.');
+  }
+  clearFailures(key);
   const pwError = validatePassword(req.body.password);
-  if (pwError) return fail(pwError);
-  if (req.body.password !== req.body.confirm) return fail('New passwords do not match.');
+  if (pwError) return fail(400, pwError);
+  if (req.body.password !== req.body.confirm) return fail(400, 'New passwords do not match.');
   await query('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(req.body.password, 12), req.user.id]);
-  flash(req, 'success', 'Password changed.');
+
+  // A fresh login for this device; every other one has to log in again.
+  const userId = req.user.id;
+  const oldSid = req.sessionID;
+  const { csrf } = req.session; // keeps forms in other open tabs working
+  await new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
+  req.session.userId = userId;
+  req.session.csrf = csrf;
+  hub.kickSession(oldSid, 'Your password was changed. Open the chat again.');
+  const others = await endSessions(userId, { except: req.sessionID, reason: 'Your password was changed, so you were logged out.' });
+  flash(req, 'success', others ? `Password changed. ${others} other device${others === 1 ? ' was' : 's were'} logged out.` : 'Password changed.');
   res.redirect('/account');
 });
 

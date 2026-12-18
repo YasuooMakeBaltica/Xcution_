@@ -18,6 +18,9 @@ async function loadUser(req, res, next) {
       delete req.session.userId; // account was deleted
     }
   }
+  // Visitors who aren't logged in only need their form token for a day, so
+  // drive-by visits don't fill the session table for a month.
+  if (!req.session.userId) req.session.cookie.maxAge = 24 * 60 * 60 * 1000;
   if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
   res.locals.csrf = req.session.csrf;
   res.locals.path = req.path;
@@ -69,10 +72,10 @@ function csrfProtect(req, res, next) {
 const attempts = new Map();
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILS = 10;
-function tooManyAttempts(key) {
+function tooManyAttempts(key, max = MAX_FAILS) {
   const entry = attempts.get(key);
   if (!entry || Date.now() - entry.first > WINDOW_MS) return false;
-  return entry.count >= MAX_FAILS;
+  return entry.count >= max;
 }
 function recordFailure(key) {
   const entry = attempts.get(key);
@@ -84,7 +87,26 @@ setInterval(() => {
   for (const [key, entry] of attempts) if (Date.now() - entry.first > WINDOW_MS) attempts.delete(key);
 }, WINDOW_MS).unref();
 
+// Counts actions per key (usually a member id) over a sliding window, so nobody
+// can flood the site. hit(key) records one and says whether that went over max.
+function rateLimit({ max, windowMs }) {
+  const hits = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, times] of hits) if (!times.some((t) => now - t < windowMs)) hits.delete(key);
+  }, Math.min(windowMs, 60000)).unref();
+  return {
+    hit(key) {
+      const now = Date.now();
+      const times = (hits.get(key) || []).filter((t) => now - t < windowMs);
+      times.push(now);
+      hits.set(key, times);
+      return times.length > max;
+    },
+  };
+}
+
 module.exports = {
   loadUser, flash, requireLogin, requireAdmin, csrfValid, csrfProtect,
-  tooManyAttempts, recordFailure, clearFailures,
+  tooManyAttempts, recordFailure, clearFailures, rateLimit,
 };

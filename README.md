@@ -48,7 +48,12 @@ Once they're in, they can post text, images and videos, comment on each other's 
 - **Security:**
   - passwords are hashed with bcrypt
   - forms are protected against cross-site request forgery (CSRF)
-  - repeated wrong logins are rate-limited
+  - repeated wrong logins, wrong current passwords and made-up invite codes are rate-limited
+  - floods are slowed down: posts (10 per 10 minutes), comments (30 per 5 minutes), new groups (10 per hour),
+    chat messages (12 per 10 seconds) and open chat tabs (12 per member)
+  - changing your password logs out your other devices, and removing a member logs them out everywhere
+  - logging out closes that device's open chats; logged-out visitors only get a 1-day session
+  - after logging in you're only ever sent to a page on this site
   - all user text is escaped, so nobody can inject scripts
   - a strict Content Security Policy (CSP) limits what pages can load
 - **Installable app:** members can put the site on their home screen. It then opens full screen with the X icon,
@@ -132,6 +137,23 @@ npm run dev            # http://localhost:3000
 
 Without `CLOUDINARY_URL`, uploads are saved in the local `uploads/` folder. Only use that for testing.
 
+## Automated tests
+
+`npm test` clicks through the whole site in a real (hidden) browser: sign-up and invite codes, posts, ranks,
+profiles, encrypted chats and groups, backups, the installable app and the security rules. About 230 checks, under a minute.
+
+It needs a separate, empty Postgres database **only for tests**, because the tests wipe it each time.
+Its name must contain `test`:
+
+```bash
+npx playwright install chromium   # once, downloads the test browser
+TEST_DATABASE_URL=postgres://user:password@localhost:5432/xcution_test npm test
+npm test -- security              # just one group: site, app or security
+```
+
+You can also put `TEST_DATABASE_URL` in your `.env` file instead of typing it each time.
+The tests start their own copy of the site and never upload anything to Cloudinary.
+
 ## Project layout
 
 ```
@@ -154,4 +176,6 @@ src/storage.js         Cloudinary / local file storage
 views/                 page templates (EJS)
 public/                CSS, browser JS, fonts, favicon
 docs/                  GitHub Pages landing page + Discord icons
+src/sessions.js        logs a member out of their other devices
+test/                  automated tests (npm test); test/fixtures has a sample picture and video
 ```

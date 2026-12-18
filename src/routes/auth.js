@@ -4,6 +4,7 @@ const { query, withTransaction } = require('../db');
 const config = require('../config');
 const { flash, tooManyAttempts, recordFailure, clearFailures } = require('../middleware');
 const { normalizeInviteCode, safeEqual, safeNext, validatePassword } = require('../helpers');
+const hub = require('../chat-hub');
 
 const router = express.Router();
 
@@ -39,6 +40,22 @@ router.post('/signup', async (req, res) => {
   if (pwError) return fail(pwError);
   if (password !== req.body.confirm) return fail('Passwords do not match.');
   if (!code) return fail('An invite code is required. Ask an admin for one.');
+
+  // Cheap checks first, so made-up invite codes never cost a password hash.
+  // (The transaction below checks again, properly locked.) The limit is per
+  // address and generous, since people on one network share an address.
+  const limitKey = `signup|${req.ip}`;
+  if (tooManyAttempts(limitKey, 20)) return fail('Too many wrong invite codes. Try again in 15 minutes.');
+  const { rows: [pre] } = await query(`SELECT
+      EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)) AS taken,
+      NOT EXISTS (SELECT 1 FROM users) AS first,
+      EXISTS (SELECT 1 FROM invite_codes WHERE code = $2 AND used_by IS NULL AND NOT revoked) AS valid`, [username, code]);
+  if (pre.taken) return fail('That username is taken.');
+  const setupCode = pre.first && config.adminSetupCode && safeEqual(code, normalizeInviteCode(config.adminSetupCode));
+  if (!pre.valid && !setupCode) {
+    recordFailure(limitKey);
+    return fail('That invite code is invalid or has already been used.');
+  }
 
   const hash = await bcrypt.hash(password, 12);
 
@@ -108,6 +125,7 @@ router.post('/login', async (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
+  hub.kickSession(req.sessionID, 'You logged out.');
   req.session.destroy(() => {
     res.clearCookie('xc.sid');
     res.redirect('/signup');

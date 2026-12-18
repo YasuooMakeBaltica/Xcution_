@@ -45,8 +45,10 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
+// Only paths on this site ("/chats/3"), never "//other.site", "/\other.site"
+// or anything with spaces or control characters that browsers might rewrite.
 function safeNext(next) {
-  return typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/';
+  return typeof next === 'string' && next.length <= 500 && /^\/(?![/\\])[^\s\\\x00-\x1f\x7f]*$/.test(next) ? next : '/';
 }
 
 function validatePassword(password) {

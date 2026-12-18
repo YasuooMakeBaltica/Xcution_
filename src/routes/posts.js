@@ -2,7 +2,7 @@ const express = require('express');
 const { query, withTransaction } = require('../db');
 const config = require('../config');
 const storage = require('../storage');
-const { flash, requireLogin, requireAdmin, csrfValid } = require('../middleware');
+const { flash, requireLogin, requireAdmin, csrfValid, rateLimit } = require('../middleware');
 const { uploader, cleanupTemp } = require('../uploads');
 const { REACTIONS, safeNext } = require('../helpers');
 
@@ -10,6 +10,9 @@ const router = express.Router();
 const PAGE_SIZE = 10;
 
 const uploadMedia = uploader({ field: 'media', maxFiles: config.maxFilesPerPost });
+// Generous limits that only stop floods (or a script gone wrong).
+const postLimit = rateLimit({ max: 10, windowMs: 10 * 60 * 1000 });
+const commentLimit = rateLimit({ max: 30, windowMs: 5 * 60 * 1000 });
 
 const POST_SELECT = `
   SELECT p.*, u.username, u.rank AS author_rank, u.avatar_url AS author_avatar, u.is_admin AS author_admin,
@@ -70,6 +73,7 @@ router.post('/posts', requireLogin, uploadMedia, async (req, res) => {
   if (!body && !files.length) return fail(400, 'Add some text or at least one image/video.');
   const bigImage = files.find((f) => storage.kindOf(f.mimetype) === 'image' && f.size > config.maxImageBytes);
   if (bigImage) return fail(400, `"${bigImage.originalname}" is over the 10 MB image limit.`);
+  if (postLimit.hit(req.user.id)) return fail(429, "You've posted a lot in the last few minutes. Wait a bit and try again.");
 
   const saved = [];
   try {
@@ -165,6 +169,10 @@ router.post('/posts/:id/comments', requireLogin, async (req, res) => {
   }
   const { rowCount } = await query('SELECT 1 FROM posts WHERE id = $1', [id]);
   if (!rowCount) return res.redirect('/');
+  if (commentLimit.hit(req.user.id)) {
+    flash(req, 'error', "You're commenting too fast. Wait a minute and try again.");
+    return res.redirect(`/posts/${id}#comments`);
+  }
   await query('INSERT INTO comments (post_id, user_id, body) VALUES ($1, $2, $3)', [id, req.user.id, body]);
   res.redirect(`/posts/${id}#comments`);
 });
