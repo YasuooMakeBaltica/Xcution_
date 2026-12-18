@@ -9,13 +9,13 @@ const MB = 1024 * 1024;
 
 // Returns middleware that parses a multipart form. Problems are put on
 // req.uploadError (instead of throwing) so the route can show a friendly message.
-function uploader({ field, maxFiles, imagesOnly }) {
+function uploader({ field, maxFiles, imagesOnly, encrypted }) {
   const upload = multer({
     dest: os.tmpdir(),
     limits: { fileSize: imagesOnly ? config.maxAvatarBytes : config.maxVideoBytes, files: maxFiles, fields: 10 },
     fileFilter: (req, file, cb) => {
       const kind = storage.kindOf(file.mimetype);
-      if (kind && (!imagesOnly || kind === 'image')) return cb(null, true);
+      if (kind === 'enc' ? encrypted : kind && (!imagesOnly || kind === 'image')) return cb(null, true);
       cb(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
     },
   });

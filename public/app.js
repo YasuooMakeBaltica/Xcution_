@@ -136,6 +136,35 @@ document.querySelectorAll('input[type=file][data-preview]').forEach((input) => {
   });
 });
 
+// ---- Profile pictures that fail to load fall back to the member's letter ----
+function avatarToLetter(img) {
+  if (!(img instanceof HTMLImageElement) || !img.classList.contains('avatar') || !img.dataset.letter) return;
+  const span = document.createElement('span');
+  span.className = img.className;
+  span.setAttribute('aria-hidden', 'true');
+  span.textContent = img.dataset.letter;
+  img.replaceWith(span);
+}
+document.addEventListener('error', (e) => avatarToLetter(e.target), true);
+// Some may have failed before this script ran.
+document.querySelectorAll('img.avatar').forEach((img) => {
+  if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) avatarToLetter(img);
+});
+
+// ---- Show a newly picked profile picture before saving ----
+document.querySelectorAll('input[type=file][data-avatar-preview]').forEach((input) => {
+  const holder = document.querySelector(input.dataset.avatarPreview);
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const img = document.createElement('img');
+    img.className = 'avatar avatar-md';
+    img.alt = '';
+    img.src = URL.createObjectURL(file);
+    holder.replaceChildren(img);
+  });
+});
+
 // ---- Keep "5 minutes ago" style times fresh ----
 function timeAgo(date) {
   const s = Math.floor((Date.now() - date.getTime()) / 1000);
@@ -162,13 +191,45 @@ document.querySelectorAll('input[data-filter]').forEach((input) => {
   });
 });
 
-// ---- Chats: live messages, sending without reloading, older messages ----
+// ---- Logging out also forgets chat passphrases kept on this device ----
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  if (form.getAttribute('action') !== '/logout' || form.dataset.cleared || !window.XCLock) return;
+  e.preventDefault();
+  await window.XCLock.keys.forgetAll();
+  form.dataset.cleared = '1';
+  form.submit();
+});
+
+// ---- Chats: end-to-end encrypted, live, sent without reloading ----
 const chatBox = document.querySelector('[data-chat]');
 if (chatBox) setUpChat(chatBox);
 
+function linkify(text) {
+  const out = [];
+  const re = /\bhttps?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
+    const a = document.createElement('a');
+    a.href = m[0];
+    a.textContent = m[0];
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer nofollow';
+    out.push(a);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  return out;
+}
+
 function setUpChat(chat) {
+  const Lock = window.XCLock;
   const chatId = chat.dataset.chat;
   const csrf = chat.dataset.csrf;
+  const me = chat.dataset.me;
+  const canSetKey = chat.hasAttribute('data-can-set-key');
   const viewingHistory = chat.hasAttribute('data-history');
   const scroller = chat.querySelector('.msgs-scroll');
   const list = chat.querySelector('.msgs');
@@ -180,8 +241,24 @@ function setUpChat(chat) {
   const preview = chat.querySelector('#chat-preview');
   const errorBox = chat.querySelector('.chat-error');
   const newBelow = chat.querySelector('.new-below');
+  const lockBox = chat.querySelector('.chat-lock');
+  const setupForm = lockBox.querySelector('.lock-setup');
+  const unlockForm = lockBox.querySelector('.lock-unlock');
+  const waitingBox = lockBox.querySelector('.lock-waiting');
+  const unsupportedBox = lockBox.querySelector('.lock-unsupported');
+  const oldKeysBar = chat.querySelector('.old-keys');
+  const people = chat.querySelector('.chat-people');
   const maxFiles = Number(fileInput.dataset.max) || 4;
+  const maxBytes = (Number(fileInput.dataset.maxMb) || 10) * 1024 * 1024 - 64; // room for the scrambling overhead
+  const ALLOWED = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
   const GROUP_MS = 5 * 60 * 1000;
+
+  // Passphrase versions for this chat, and the keys unlocked on this device.
+  const keyInfo = new Map(JSON.parse(chat.dataset.keys || '[]').map((k) => [k.v, k]));
+  let current = Number(chat.dataset.kv) || 0;
+  const unlocked = new Map();
+  let screen = null; // which lock screen is showing, if any
+  let unlockTarget = 0;
 
   // Fill the screen below the top bar.
   const fit = () => {
@@ -203,6 +280,223 @@ function setUpChat(chat) {
     newBelow.hidden = true;
   };
 
+  function showError(message) {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+  }
+  const hideError = () => { errorBox.hidden = true; };
+
+  // ---------- Lock screens ----------
+  function show(which) {
+    screen = which;
+    for (const box of [setupForm, unlockForm, waitingBox, unsupportedBox]) box.hidden = box !== which;
+    lockBox.hidden = !which;
+    scroller.hidden = Boolean(which);
+    const ready = !which && !viewingHistory && current && unlocked.has(current);
+    form.hidden = !ready;
+    for (const el of [input, fileInput, sendButton]) el.disabled = !ready;
+    if (which) {
+      newBelow.hidden = true;
+      oldKeysBar.hidden = true;
+      const first = which.querySelector('input');
+      if (first) first.focus();
+    }
+    chat.querySelector('.lock-forget').hidden = unlocked.size === 0;
+    chat.querySelector('.lock-state').textContent = current ? 'End-to-end encrypted' : 'No passphrase yet';
+    const change = chat.querySelector('.lock-change');
+    if (change) change.hidden = !current;
+  }
+
+  function formError(f, message) {
+    const box = f.querySelector('.lock-error');
+    box.textContent = message || '';
+    box.hidden = !message;
+  }
+
+  function openSetup(changing) {
+    setupForm.querySelector('.lock-title').textContent = changing ? 'Change the passphrase' : 'Lock this chat';
+    setupForm.querySelector('.lock-submit').textContent = changing ? 'Change passphrase' : 'Lock chat';
+    setupForm.querySelector('.lock-cancel').hidden = !changing;
+    formError(setupForm, '');
+    show(setupForm);
+  }
+
+  function openUnlock(version) {
+    unlockTarget = version;
+    const older = version !== current;
+    unlockForm.querySelector('.lock-title').textContent = older ? 'Enter the earlier passphrase' : 'Enter the passphrase';
+    unlockForm.querySelector('.lock-text').textContent = older
+      ? 'Some older messages were sent before the passphrase was changed. Enter the passphrase that was used then.'
+      : 'This chat is end-to-end encrypted. Ask the people in it for the passphrase.';
+    unlockForm.querySelector('.lock-cancel').hidden = !older;
+    formError(unlockForm, '');
+    unlockForm.reset();
+    show(unlockForm);
+  }
+
+  // Decides what to show: a lock screen, or the chat itself.
+  function refresh() {
+    if (!Lock || !Lock.supported) return show(unsupportedBox);
+    if (!current) return canSetKey && !viewingHistory ? openSetup(false) : show(waitingBox);
+    if (!unlocked.has(current)) return openUnlock(current);
+    show(null);
+    decryptAll();
+  }
+
+  setupForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = setupForm.elements.pass.value;
+    if (pass.trim().length < 10) return formError(setupForm, 'Use at least 10 characters.');
+    if (pass !== setupForm.elements.pass2.value) return formError(setupForm, "The two passphrases don't match.");
+    const button = setupForm.querySelector('.lock-submit');
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Locking…';
+    try {
+      const made = await Lock.setup(pass, chatId);
+      const body = new URLSearchParams({ _csrf: csrf, salt: made.salt, check: made.check, iterations: String(made.iterations) });
+      if (setupForm.elements.wipe && setupForm.elements.wipe.checked) body.set('wipe', '1');
+      const res = await fetch(`/chats/${chatId}/key`, {
+        method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save the passphrase. Try again.');
+      keyInfo.set(data.version, { v: data.version, salt: made.salt, check: made.check, it: made.iterations });
+      current = Math.max(current, data.version);
+      unlocked.set(data.version, made.key);
+      await Lock.keys.put(me, chatId, data.version, made.key);
+      setupForm.reset();
+      const wipe = setupForm.querySelector('.lock-wipe');
+      if (wipe) wipe.remove();
+      refresh();
+    } catch (err) {
+      formError(setupForm, err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
+  });
+
+  unlockForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = unlockForm.elements.pass.value;
+    const info = keyInfo.get(unlockTarget);
+    if (!info) return refresh();
+    const button = unlockForm.querySelector('.lock-submit');
+    button.disabled = true;
+    button.textContent = 'Checking…';
+    try {
+      const key = await Lock.unlock(pass, chatId, info);
+      if (!key) return formError(unlockForm, "That passphrase isn't right.");
+      unlocked.set(info.v, key);
+      await Lock.keys.put(me, chatId, info.v, key);
+      // The same passphrase may have been reused for other versions.
+      for (const other of keyInfo.values()) {
+        if (unlocked.has(other.v)) continue;
+        const k = await Lock.unlock(pass, chatId, other);
+        if (k) {
+          unlocked.set(other.v, k);
+          await Lock.keys.put(me, chatId, other.v, k);
+        }
+      }
+      refresh();
+    } catch {
+      formError(unlockForm, "Couldn't check that passphrase. Try again.");
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Unlock';
+    }
+  });
+
+  lockBox.querySelectorAll('.lock-cancel').forEach((b) => b.addEventListener('click', refresh));
+  oldKeysBar.querySelector('.old-keys-unlock').addEventListener('click', () => {
+    const missing = [...keyInfo.keys()].filter((v) => !unlocked.has(v) && list.querySelector(`[data-kv="${v}"]`));
+    if (missing.length) openUnlock(Math.max(...missing));
+  });
+  const changeButton = chat.querySelector('.lock-change');
+  if (changeButton) {
+    changeButton.addEventListener('click', () => {
+      people.open = false;
+      openSetup(true);
+    });
+  }
+  chat.querySelector('.lock-forget').addEventListener('click', async () => {
+    await Lock.keys.forgetChat(me, chatId);
+    window.location.reload();
+  });
+
+  // ---------- Unscrambling ----------
+  async function loadFile(slot, url, type, key) {
+    if (!ALLOWED.includes(type)) {
+      slot.textContent = 'Unsupported file';
+      return;
+    }
+    try {
+      const res = await fetch(url, { credentials: url.startsWith('/') ? 'same-origin' : 'omit' });
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await Lock.decryptFile(key, chatId, await res.arrayBuffer(), type);
+      const src = URL.createObjectURL(blob);
+      let el;
+      if (type.startsWith('image/')) {
+        el = document.createElement('img');
+        el.alt = 'Picture';
+        el.dataset.lightbox = '';
+      } else {
+        el = document.createElement('video');
+        el.controls = true;
+        el.playsInline = true;
+        el.preload = 'metadata';
+      }
+      el.src = src;
+      slot.replaceWith(el);
+    } catch {
+      slot.classList.remove('loading');
+      slot.textContent = "Couldn't open this file.";
+    }
+  }
+
+  async function decryptMessage(el) {
+    const body = el.querySelector('[data-enc]');
+    if (!body || body.dataset.done) return;
+    const key = unlocked.get(Number(body.dataset.kv));
+    const noteEl = body.querySelector('.enc-note');
+    if (!key) {
+      if (noteEl) noteEl.textContent = 'Encrypted with an earlier passphrase';
+      return;
+    }
+    body.dataset.done = '1';
+    let payload;
+    try {
+      payload = await Lock.decryptJson(key, chatId, body.dataset.enc);
+    } catch {
+      if (noteEl) noteEl.textContent = "Couldn't decrypt this message.";
+      return;
+    }
+    const text = typeof payload.t === 'string' ? payload.t : '';
+    body.classList.remove('enc');
+    if (text) body.replaceChildren(...linkify(text));
+    else body.hidden = true;
+    const box = el.querySelector('[data-files]');
+    if (box) {
+      const urls = JSON.parse(box.dataset.files);
+      const types = Array.isArray(payload.f) ? payload.f : [];
+      urls.forEach((url, i) => {
+        const slot = document.createElement('div');
+        slot.className = 'enc-file loading';
+        slot.textContent = 'Decrypting…';
+        box.append(slot);
+        loadFile(slot, url, types[i] && types[i].m, key);
+      });
+    }
+  }
+
+  function decryptAll() {
+    items().forEach((el) => decryptMessage(el));
+    const missing = [...keyInfo.keys()].some((v) => !unlocked.has(v) && list.querySelector(`[data-enc][data-kv="${v}"]:not([data-done])`));
+    oldKeysBar.hidden = !missing || Boolean(screen);
+  }
+
+  // ---------- Messages on screen ----------
   // Hide the name and picture on quick follow-up messages from the same person.
   function regroup() {
     let prev = null;
@@ -232,6 +526,7 @@ function setUpChat(chat) {
     const empty = list.querySelector('.msgs-empty');
     if (empty) empty.remove();
     regroup();
+    decryptMessage(el);
     if (stick) toBottom();
     else {
       // Reading older messages: keep them still and offer a jump back down.
@@ -246,17 +541,11 @@ function setUpChat(chat) {
     regroup();
   }
 
-  function showError(message) {
-    errorBox.textContent = message;
-    errorBox.hidden = false;
-  }
-  const hideError = () => { errorBox.hidden = true; };
-
   // Tell the server what's been seen, for unread counts.
   let readUpTo = lastId();
   let readTimer = null;
   function markRead() {
-    if (document.visibilityState !== 'visible' || !atBottom() || viewingHistory) return;
+    if (document.visibilityState !== 'visible' || !atBottom() || viewingHistory || screen) return;
     clearTimeout(readTimer);
     readTimer = setTimeout(() => {
       const upTo = lastId();
@@ -278,10 +567,29 @@ function setUpChat(chat) {
   }, { passive: true });
   newBelow.addEventListener('click', toBottom);
 
-  // Live updates. The browser reconnects by itself and the server sends what was missed.
-  let stream = null;
+  // Someone joined, left or renamed the group: update the name and people list.
+  async function refreshPeople() {
+    try {
+      const res = await fetch(window.location.pathname, { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const page = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const fresh = page.querySelector('.chat-title');
+      if (fresh) chat.querySelector('.chat-title').replaceChildren(...fresh.childNodes);
+      // Only the people list and member forms: the passphrase buttons keep their handlers.
+      for (const sel of ['.people-list', '.people-add', '.people-rename']) {
+        const now = page.querySelector(sel);
+        const old = chat.querySelector(sel);
+        if (now && old) old.replaceWith(now);
+      }
+      const name = page.querySelector('.chat-title h1');
+      if (name) input.placeholder = `Message ${name.textContent}`;
+    } catch { /* keep what's on screen */ }
+  }
+
+  // ---------- Live updates ----------
+  // The browser reconnects by itself and the server sends what was missed.
   if (!viewingHistory && 'EventSource' in window) {
-    stream = new EventSource(`/chats/${chatId}/stream?after=${lastId()}`);
+    const stream = new EventSource(`/chats/${chatId}/stream?after=${lastId()}`);
     stream.addEventListener('msg', (e) => {
       const html = JSON.parse(e.data).html;
       addMessage(html);
@@ -289,6 +597,12 @@ function setUpChat(chat) {
       if (html.includes('msg-note')) refreshPeople();
     });
     stream.addEventListener('delete', (e) => removeMessage(JSON.parse(e.data).id));
+    stream.addEventListener('key', (e) => {
+      const k = JSON.parse(e.data);
+      keyInfo.set(k.v, k);
+      if (k.v > current) current = k.v;
+      if (screen !== setupForm) refresh();
+    });
     stream.addEventListener('gone', (e) => {
       stream.close();
       showError(`${JSON.parse(e.data).reason} Taking you back to your chats…`);
@@ -297,22 +611,7 @@ function setUpChat(chat) {
     });
   }
 
-  // Someone joined, left or renamed the group: update the name and people list.
-  async function refreshPeople() {
-    try {
-      const res = await fetch(window.location.pathname, { credentials: 'same-origin' });
-      if (!res.ok) return;
-      const page = new DOMParser().parseFromString(await res.text(), 'text/html');
-      for (const sel of ['.chat-title', '.people-panel']) {
-        const fresh = page.querySelector(sel);
-        const current = chat.querySelector(sel);
-        if (fresh && current) current.replaceChildren(...fresh.childNodes);
-      }
-      const name = page.querySelector('.chat-title h1');
-      if (name) input.placeholder = `Message ${name.textContent}`;
-    } catch { /* keep what's on screen */ }
-  }
-
+  // ---------- Sending ----------
   // Grow the message box with its text.
   const autosize = () => {
     input.style.height = 'auto';
@@ -334,6 +633,14 @@ function setUpChat(chat) {
     preview.replaceChildren();
     attach.classList.remove('has-files');
   }
+  function fileProblem(files) {
+    if (files.length > maxFiles) return `You can attach up to ${maxFiles} files.`;
+    const wrongType = files.find((f) => !ALLOWED.includes(f.type));
+    if (wrongType) return `"${wrongType.name}" isn't a JPG, PNG, GIF, WEBP picture or an MP4, WEBM, MOV video.`;
+    const big = files.find((f) => f.size > maxBytes);
+    if (big) return `"${big.name}" is too big. Encrypted chats take files up to ${fileInput.dataset.maxMb} MB each.`;
+    return '';
+  }
   fileInput.addEventListener('change', () => {
     attach.classList.toggle('has-files', fileInput.files.length > 0);
     if (!fileInput.files.length) return;
@@ -343,62 +650,78 @@ function setUpChat(chat) {
     clear.textContent = 'Remove';
     clear.addEventListener('click', clearFiles);
     preview.append(clear);
-    if (fileInput.files.length > maxFiles) showError(`You can attach up to ${maxFiles} files.`);
+    const problem = fileProblem([...fileInput.files]);
+    if (problem) showError(problem);
     else hideError();
   });
 
-  if (!viewingHistory) {
-    let sending = false;
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (sending) return;
-      const hasFiles = fileInput.files.length > 0;
-      if (!input.value.trim() && !hasFiles) {
-        input.focus();
-        return;
-      }
-      if (fileInput.files.length > maxFiles) {
-        showError(`You can attach up to ${maxFiles} files.`);
-        return;
-      }
-      sending = true;
-      sendButton.disabled = true;
-      hideError();
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', form.action);
-      xhr.setRequestHeader('Accept', 'application/json');
-      if (hasFiles) {
-        xhr.upload.addEventListener('progress', (ev) => {
-          if (ev.lengthComputable) sendButton.textContent = `${Math.round((ev.loaded / ev.total) * 100)}%`;
-        });
-      }
-      const finish = () => {
-        sending = false;
-        sendButton.disabled = false;
-        sendButton.textContent = 'Send';
-      };
-      xhr.addEventListener('load', () => {
-        let data = {};
-        try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
-        if (xhr.status === 200 && data.html) {
-          input.value = '';
-          autosize();
-          clearFiles();
-          addMessage(data.html, { mine: true });
-          readUpTo = Math.max(readUpTo, data.id);
-        } else {
-          showError(data.error || 'Could not send that. Try again.');
-        }
-        finish();
-        if (!touchOnly) input.focus();
+  let sending = false;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (sending) return;
+    const key = unlocked.get(current);
+    if (!key) return refresh();
+    const text = input.value.trim();
+    const files = [...fileInput.files];
+    if (!text && !files.length) {
+      input.focus();
+      return;
+    }
+    const problem = fileProblem(files);
+    if (problem) return showError(problem);
+    sending = true;
+    sendButton.disabled = true;
+    hideError();
+    const finish = () => {
+      sending = false;
+      sendButton.disabled = false;
+      sendButton.textContent = 'Send';
+    };
+
+    // Scramble everything on this device first.
+    let data;
+    try {
+      if (files.length) sendButton.textContent = 'Encrypting…';
+      data = new FormData();
+      data.append('_csrf', csrf);
+      data.append('key_version', String(current));
+      data.append('body', await Lock.encryptJson(key, chatId, { t: text, f: files.map((f) => ({ m: f.type })) }));
+      for (const f of files) data.append('media', await Lock.encryptFile(key, chatId, f), 'file.bin');
+    } catch {
+      showError("Couldn't encrypt that. Try again.");
+      finish();
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', form.action);
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (files.length) {
+      xhr.upload.addEventListener('progress', (ev) => {
+        if (ev.lengthComputable) sendButton.textContent = `${Math.round((ev.loaded / ev.total) * 100)}%`;
       });
-      xhr.addEventListener('error', () => {
-        showError("Couldn't reach the site. Check your connection and try again.");
-        finish();
-      });
-      xhr.send(new FormData(form));
+    }
+    xhr.addEventListener('load', () => {
+      let res = {};
+      try { res = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status === 200 && res.html) {
+        input.value = '';
+        autosize();
+        clearFiles();
+        addMessage(res.html, { mine: true });
+        readUpTo = Math.max(readUpTo, res.id);
+      } else {
+        showError(res.error || 'Could not send that. Try again.');
+      }
+      finish();
+      if (!touchOnly) input.focus();
     });
-  }
+    xhr.addEventListener('error', () => {
+      showError("Couldn't reach the site. Check your connection and try again.");
+      finish();
+    });
+    xhr.send(data);
+  });
 
   // Delete messages without reloading (runs after the "Are you sure?" check above).
   document.addEventListener('submit', async (e) => {
@@ -433,6 +756,7 @@ function setUpChat(chat) {
       tpl.innerHTML = data.html;
       link.after(tpl.content);
       regroup();
+      decryptAll();
       if (data.hasMore && data.firstId) {
         link.href = `/chats/${chatId}?before=${data.firstId}`;
         link.textContent = 'Load older messages';
@@ -445,11 +769,21 @@ function setUpChat(chat) {
   });
 
   // Close the people panel when clicking elsewhere.
-  const people = chat.querySelector('.chat-people');
   document.addEventListener('click', (e) => {
     if (people.open && !people.contains(e.target)) people.open = false;
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && people.open) people.open = false;
   });
+
+  // Start: pick up keys saved on this device, then show the chat or a lock screen.
+  (async () => {
+    if (Lock && Lock.supported) {
+      for (const v of keyInfo.keys()) {
+        const key = await Lock.keys.get(me, chatId, v);
+        if (key) unlocked.set(v, key);
+      }
+    }
+    refresh();
+  })();
 }

@@ -12,7 +12,15 @@
       <a class="author" href="/u/<%= encodeURIComponent(m.username) %>"><%= m.username %></a>
       <% if (m.author_rank) { %><span class="tag <%= rankClass(m.author_rank) %>"><%= m.author_rank %></span><% } %>
       <time datetime="<%= ts.toISOString() %>" title="<%= ts.toUTCString() %>" data-ago><%= timeAgo(ts) %></time>
+      <% if (!m.key_version) { %><span class="tag tag-plain" title="Sent before this chat was locked with a passphrase">not encrypted</span><% } %>
     </div>
+    <% if (m.key_version) { %>
+      <%# Scrambled in the sender's browser. The reader's browser unscrambles it with the chat passphrase. %>
+      <div class="msg-body body enc" data-enc="<%= m.body %>" data-kv="<%= m.key_version %>"><span class="enc-note">Encrypted message</span></div>
+      <% if (m.media && m.media.length) { %>
+        <div class="msg-media enc-media<%= m.media.length > 1 ? ' msg-media-many' : '' %>" data-files="<%= JSON.stringify(m.media.map(function (f) { return f.url; })) %>"></div>
+      <% } %>
+    <% } else { %>
     <% if (m.body) { %><div class="msg-body body"><%- formatText(m.body) %></div><% } %>
     <% if (m.media && m.media.length) { %>
       <div class="msg-media<%= m.media.length > 1 ? ' msg-media-many' : '' %>">
@@ -24,6 +32,7 @@
           <% } %>
         <% }) %>
       </div>
+    <% } %>
     <% } %>
   </div>
   <% if (canDelete) { %>

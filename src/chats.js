@@ -32,13 +32,27 @@ function canManage(chat, user) {
   return chat.kind === 'group' && (chat.owner_id === user.id || user.is_admin);
 }
 
+// Who sets or changes a chat's passphrase: admins for Public and Admins,
+// the owner (or an admin in it) for a group.
+function canSetKey(chat, user) {
+  return chat.kind === 'group' ? canManage(chat, user) : user.is_admin;
+}
+
+// Every passphrase version of a chat: what browsers need to check a passphrase.
+async function listKeys(chatId) {
+  const { rows } = await query(
+    'SELECT version AS v, salt, check_value AS "check", iterations AS it FROM chat_keys WHERE chat_id = $1 ORDER BY version',
+    [chatId]);
+  return rows;
+}
+
 function canDeleteMessage(chat, viewer, message) {
   if (message.system) return false;
   return message.user_id === viewer.id || viewer.is_admin || (chat.kind === 'group' && chat.owner_id === viewer.id);
 }
 
 const MESSAGE_SELECT = `
-  SELECT m.id, m.chat_id, m.user_id, m.body, m.system, m.created_at,
+  SELECT m.id, m.chat_id, m.user_id, m.body, m.system, m.key_version, m.created_at,
     u.username, u.rank AS author_rank, u.avatar_url AS author_avatar, u.is_admin AS author_admin
   FROM chat_messages m JOIN users u ON u.id = m.user_id`;
 
@@ -111,7 +125,7 @@ async function listChats(user) {
   const { rows } = await query(`
     SELECT c.id, c.name, c.kind, c.owner_id, c.created_at,
       (SELECT COUNT(*)::int FROM chat_members cm WHERE cm.chat_id = c.id) AS member_count,
-      lm.body AS last_body, lm.system AS last_system, lm.created_at AS last_at, lm.media_count,
+      lm.body AS last_body, lm.system AS last_system, lm.key_version AS last_encrypted, lm.created_at AS last_at, lm.media_count,
       lu.username AS last_user, lm.user_id AS last_user_id,
       (SELECT COUNT(*)::int FROM (
         SELECT 1 FROM chat_messages x
@@ -120,7 +134,7 @@ async function listChats(user) {
     FROM chats c
     LEFT JOIN chat_reads r ON r.chat_id = c.id AND r.user_id = $1
     LEFT JOIN LATERAL (
-      SELECT m.body, m.system, m.created_at, m.user_id,
+      SELECT m.body, m.system, m.key_version, m.created_at, m.user_id,
         (SELECT COUNT(*)::int FROM chat_media md WHERE md.message_id = m.id) AS media_count
       FROM chat_messages m WHERE m.chat_id = c.id ORDER BY m.id DESC LIMIT 1
     ) lm ON TRUE
@@ -190,7 +204,7 @@ async function adminsChatId() {
 }
 
 module.exports = {
-  PAGE_SIZE, ACCESS_SQL, findChat, isMember, canAccess, canManage, canDeleteMessage,
+  PAGE_SIZE, ACCESS_SQL, findChat, isMember, canAccess, canManage, canSetKey, listKeys, canDeleteMessage,
   loadPage, loadAfter, loadMessage, markRead, unreadTotal, listChats, listPeople,
   addSystemNote, removeMessageFiles, deleteChat, afterMemberGone, cleanUpForRemovedUser, adminsChatId,
 };

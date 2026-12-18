@@ -10,8 +10,8 @@ const { uploader, cleanupTemp } = require('../uploads');
 const router = express.Router();
 router.use('/chats', requireLogin);
 
-const uploadChatMedia = uploader({ field: 'media', maxFiles: config.maxFilesPerMessage });
-const MAX_MESSAGE = 2000;
+const uploadChatMedia = uploader({ field: 'media', maxFiles: config.maxFilesPerMessage, encrypted: true });
+const MAX_ENVELOPE = 8000; // 2,000 characters of text, scrambled and base64-encoded
 const MAX_NAME = 40;
 const MAX_OWNED_GROUPS = 30;
 
@@ -23,6 +23,19 @@ function toId(value) {
 
 function idList(value) {
   return [...new Set([].concat(value || []).map(toId).filter(Boolean))].slice(0, 200);
+}
+
+// A scrambled value from the browser: {"iv": base64 (12 bytes), "ct": base64}.
+function cleanEnvelope(value, maxLength) {
+  try {
+    const data = JSON.parse(String(value || ''));
+    const b64 = /^[A-Za-z0-9+/]+={0,2}$/;
+    if (typeof data.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(data.iv)) return null;
+    if (typeof data.ct !== 'string' || !b64.test(data.ct) || data.ct.length > maxLength) return null;
+    return JSON.stringify({ iv: data.iv, ct: data.ct });
+  } catch {
+    return null;
+  }
 }
 
 function cleanName(value) {
@@ -112,6 +125,7 @@ router.get('/chats', async (req, res) => {
     if (c.last_at) {
       const who = c.last_user_id === req.user.id ? 'You' : c.last_user;
       if (c.last_system) c.preview = `${who} ${c.last_body}`;
+      else if (c.last_encrypted) c.preview = `${who}: Encrypted message`;
       else c.preview = `${who}: ${c.last_body || (c.media_count > 1 ? `${c.media_count} files` : 'Sent a file')}`;
     }
   }
@@ -176,11 +190,16 @@ router.get('/chats/:id', async (req, res) => {
       `SELECT id, username, rank, avatar_url FROM users
        WHERE id NOT IN (SELECT user_id FROM chat_members WHERE chat_id = $1) ORDER BY LOWER(username)`, [chat.id]));
   }
+  const { rows: [{ n: plainCount }] } = await query(
+    'SELECT COUNT(*)::int AS n FROM chat_messages WHERE chat_id = $1 AND key_version IS NULL AND NOT system', [chat.id]);
   res.render('chat', {
-    title: chat.name, chat, messages, hasMore, before, people, addable,
+    title: chat.name, chat, messages, hasMore, before, people, addable, plainCount,
     subtitle: describeChat(chat, people.length),
     canManage: chats.canManage(chat, req.user),
+    canSetKey: chats.canSetKey(chat, req.user),
+    keys: await chats.listKeys(chat.id),
     maxFiles: config.maxFilesPerMessage,
+    maxFileMb: config.maxEncryptedBytes / 1024 / 1024,
   });
 });
 
@@ -226,12 +245,18 @@ router.post('/chats/:id/messages', uploadChatMedia, async (req, res) => {
     await cleanupTemp(files);
     return notFound(req, res);
   }
-  const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
   if (req.uploadError) return fail(400, req.uploadError);
-  if (body.length > MAX_MESSAGE) return fail(400, 'Messages can be up to 2,000 characters.');
-  if (!body && !files.length) return fail(400, 'Type a message or attach a picture or video.');
-  const bigImage = files.find((f) => storage.kindOf(f.mimetype) === 'image' && f.size > config.maxImageBytes);
-  if (bigImage) return fail(400, `"${bigImage.originalname}" is over the 10 MB image limit.`);
+  // Every chat is end-to-end encrypted: the browser sends scrambled text and files only.
+  if (!chat.key_version) return fail(400, "This chat doesn't have a passphrase yet, so nothing can be sent.");
+  if (toId(req.body.key_version) !== chat.key_version) {
+    return fail(409, 'The chat passphrase was changed. Refresh the page and enter the new one.');
+  }
+  const body = cleanEnvelope(req.body.body, MAX_ENVELOPE);
+  if (!body) return fail(400, 'Messages have to be encrypted in the browser before sending.');
+  if (files.some((f) => storage.kindOf(f.mimetype) !== 'enc')) return fail(400, 'Files have to be encrypted in the browser before sending.');
+  if (files.some((f) => f.size > config.maxEncryptedBytes)) {
+    return fail(400, `Files in encrypted chats can be up to ${config.maxEncryptedBytes / 1024 / 1024} MB each.`);
+  }
   if (sendingTooFast(req.user.id)) return fail(429, "You're sending messages too fast. Wait a few seconds.");
 
   const saved = [];
@@ -247,7 +272,8 @@ router.post('/chats/:id/messages', uploadChatMedia, async (req, res) => {
 
   const messageId = await withTransaction(async (db) => {
     const { rows: [m] } = await db.query(
-      'INSERT INTO chat_messages (chat_id, user_id, body) VALUES ($1, $2, $3) RETURNING id', [chat.id, req.user.id, body]);
+      'INSERT INTO chat_messages (chat_id, user_id, body, key_version) VALUES ($1, $2, $3, $4) RETURNING id',
+      [chat.id, req.user.id, body, chat.key_version]);
     for (const [i, s] of saved.entries()) {
       await db.query('INSERT INTO chat_media (message_id, kind, url, storage_id, position) VALUES ($1, $2, $3, $4, $5)',
         [m.id, s.kind, s.url, s.storageId, i]);
@@ -287,6 +313,50 @@ router.post('/chats/:id/read', async (req, res) => {
     await chats.markRead(chat.id, req.user.id, Math.min(upTo, max));
   }
   res.status(204).end();
+});
+
+// ---------- Passphrases ----------
+
+// Sets the first passphrase, or replaces it. The browser sends the salt and a
+// scrambled check value; the passphrase itself never reaches the server.
+router.post('/chats/:id/key', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  if (!chats.canSetKey(chat, req.user)) {
+    return forbidden(req, res, chat.kind === 'group'
+      ? 'Only the group owner or an admin can set the passphrase.'
+      : 'Only admins can set the passphrase for this chat.');
+  }
+  const salt = String(req.body.salt || '');
+  const check = cleanEnvelope(req.body.check, 200);
+  const iterations = Number(req.body.iterations);
+  if (!/^[A-Za-z0-9+/]{22}==$/.test(salt) || !check || !Number.isInteger(iterations) || iterations < 100000 || iterations > 5000000) {
+    return res.status(400).json({ error: 'That passphrase setup was not valid. Refresh and try again.' });
+  }
+  const version = await withTransaction(async (db) => {
+    await db.query('SELECT 1 FROM chats WHERE id = $1 FOR UPDATE', [chat.id]);
+    const { rows: [{ v }] } = await db.query('SELECT COALESCE(MAX(version), 0) + 1 AS v FROM chat_keys WHERE chat_id = $1', [chat.id]);
+    await db.query('INSERT INTO chat_keys (chat_id, version, salt, check_value, iterations, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+      [chat.id, v, salt, check, iterations, req.user.id]);
+    await db.query('UPDATE chats SET key_version = $1 WHERE id = $2', [v, chat.id]);
+    return v;
+  });
+  chat.key_version = version;
+  hub.publish(chat.id, 'key', { v: version, salt, check, it: iterations });
+
+  // Optionally delete messages sent before the chat was locked.
+  if (req.body.wipe === '1') {
+    const { rows: plain } = await query(
+      'SELECT id FROM chat_messages WHERE chat_id = $1 AND key_version IS NULL AND NOT system', [chat.id]);
+    if (plain.length) {
+      const ids = plain.map((r) => r.id);
+      await chats.removeMessageFiles('m.id = ANY($1)', [ids]);
+      await query('DELETE FROM chat_messages WHERE id = ANY($1)', [ids]);
+      for (const id of ids) hub.publish(chat.id, 'delete', { id });
+    }
+  }
+  await note(req.app, chat, req.user.id, version === 1 ? 'locked the chat with a passphrase' : 'changed the chat passphrase');
+  res.json({ version });
 });
 
 // ---------- Group settings ----------

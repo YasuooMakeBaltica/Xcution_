@@ -145,6 +145,24 @@ async function migrate() {
     );
 
     INSERT INTO chats (name, kind) VALUES ('Public', 'public'), ('Admins', 'admins') ON CONFLICT DO NOTHING;
+
+    -- End-to-end encryption. Each chat passphrase gets a version; the server
+    -- keeps only its salt and a scrambled check value, never the passphrase.
+    ALTER TABLE chats ADD COLUMN IF NOT EXISTS key_version INTEGER;
+    CREATE TABLE IF NOT EXISTS chat_keys (
+      chat_id     INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      version     INTEGER NOT NULL,
+      salt        TEXT NOT NULL,
+      check_value TEXT NOT NULL,
+      iterations  INTEGER NOT NULL,
+      created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (chat_id, version)
+    );
+    -- Messages with a key_version hold scrambled text; NULL means sent before the chat was locked.
+    ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS key_version INTEGER;
+    ALTER TABLE chat_media DROP CONSTRAINT IF EXISTS chat_media_kind_check;
+    ALTER TABLE chat_media ADD CONSTRAINT chat_media_kind_check CHECK (kind IN ('image', 'video', 'enc'));
   `);
 }
 

@@ -4,7 +4,7 @@ const session = require('express-session');
 const PgSession = require('connect-pg-simple')(session);
 const helmet = require('helmet');
 const config = require('./config');
-const { pool, migrate } = require('./db');
+const { pool, query, migrate } = require('./db');
 const storage = require('./storage');
 const helpers = require('./helpers');
 const { loadUser, csrfProtect } = require('./middleware');
@@ -32,6 +32,7 @@ app.use(helmet({
     directives: {
       defaultSrc: ["'self'"],
       imgSrc: ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com'],
+      connectSrc: ["'self'", 'https://res.cloudinary.com'],
       mediaSrc: ["'self'", 'blob:', 'https://res.cloudinary.com'],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'"],
@@ -80,7 +81,17 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   res.status(500).render('error', { title: 'Error', message: 'Something went wrong. Try again in a moment.' });
 });
 
+// Pictures saved on Render's disk before Cloudinary was set up are wiped on
+// every restart, so forget them and show the member's letter instead.
+async function dropLostLocalAvatars() {
+  if (!config.cloudinaryEnabled) return;
+  const { rowCount } = await query(`UPDATE users SET avatar_url = NULL, avatar_storage_id = NULL
+    WHERE avatar_storage_id LIKE 'local:%'`);
+  if (rowCount) console.log(`Cleared ${rowCount} profile picture(s) saved before Cloudinary was set up. Those members can upload them again.`);
+}
+
 migrate()
+  .then(dropLostLocalAvatars)
   .then(() => {
     app.listen(config.port, () => {
       console.log(`${config.siteName} running on port ${config.port}`);

@@ -17,10 +17,12 @@ const EXTENSIONS = {
   'video/mp4': '.mp4',
   'video/webm': '.webm',
   'video/quicktime': '.mov',
+  'application/octet-stream': '.bin', // scrambled chat files
 };
 
 function kindOf(mimetype) {
   if (!EXTENSIONS[mimetype]) return null;
+  if (mimetype === 'application/octet-stream') return 'enc';
   return mimetype.startsWith('image/') ? 'image' : 'video';
 }
 
@@ -34,7 +36,7 @@ async function save(file, { avatar = false, chat = false } = {}) {
   const kind = kindOf(file.mimetype);
   if (cloudinary) {
     const folder = avatar ? 'xcution/avatars' : chat ? 'xcution/chats' : 'xcution';
-    const options = { resource_type: kind, folder };
+    const options = { resource_type: kind === 'enc' ? 'raw' : kind, folder };
     // Profile pictures are cropped to a square around the face when uploaded.
     if (avatar) options.transformation = [{ width: 256, height: 256, crop: 'fill', gravity: 'face' }];
     const result = kind === 'video'
@@ -43,7 +45,7 @@ async function save(file, { avatar = false, chat = false } = {}) {
             (err, res) => (err ? reject(err) : resolve(res)));
         })
       : await cloudinary.uploader.upload(file.path, options);
-    return { kind, url: result.secure_url, storageId: `${kind}:${result.public_id}` };
+    return { kind, url: result.secure_url, storageId: `${options.resource_type}:${result.public_id}` };
   }
 
   await fs.mkdir(UPLOAD_DIR, { recursive: true });

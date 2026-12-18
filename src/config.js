@@ -59,6 +59,7 @@ const config = {
   maxVideoBytes: 100 * 1024 * 1024, // Cloudinary free plan limit for videos
   maxFilesPerPost: 8,
   maxFilesPerMessage: 4,
+  maxEncryptedBytes: 10 * 1024 * 1024, // Cloudinary free plan limit for raw files
   maxAvatarBytes: 5 * 1024 * 1024,
 };
 

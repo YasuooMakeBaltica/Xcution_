@@ -1,5 +1,6 @@
 <%- include('partials/header', { mainClass: 'main-chat' }) %>
-<section class="chat" data-chat="<%= chat.id %>" data-csrf="<%= csrf %>"<%= before ? ' data-history' : '' %>>
+<section class="chat" data-chat="<%= chat.id %>" data-csrf="<%= csrf %>" data-me="<%= user.id %>"
+         data-kv="<%= chat.key_version || '' %>" data-keys="<%= JSON.stringify(keys) %>"<%= canSetKey ? ' data-can-set-key' : '' %><%= before ? ' data-history' : '' %>>
   <header class="chat-head">
     <a class="chat-back" href="/chats" title="All chats" aria-label="All chats">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -29,6 +30,13 @@
             </li>
           <% }) %>
         </ul>
+
+        <div class="people-lock">
+          <p class="lock-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <span class="lock-state"><%= chat.key_version ? 'End-to-end encrypted' : 'No passphrase yet' %></span></p>
+          <% if (canSetKey) { %><button type="button" class="link lock-change"<%= chat.key_version ? '' : ' hidden' %>>Change passphrase</button><% } %>
+          <button type="button" class="link lock-forget" hidden>Forget passphrase on this device</button>
+        </div>
 
         <% if (chat.kind === 'group') { %>
           <% if (addable.length) { %>
@@ -72,6 +80,58 @@
     </details>
   </header>
 
+  <noscript><p class="alert alert-error chat-noscript">Encrypted chats need JavaScript turned on. Without it you can't read or send messages here.</p></noscript>
+
+  <%# Passphrase screens. app.js shows the right one. %>
+  <div class="chat-lock" hidden>
+    <form class="lock-form lock-setup" novalidate hidden>
+      <h2 class="lock-title">Lock this chat</h2>
+      <p class="muted">Pick a passphrase and tell it to the people in this chat in person or on a call, not in writing on here.
+        Messages, pictures and videos get scrambled on your device before they're sent, so nobody else can read them, not even the site owner.</p>
+      <label><span class="label-text">Passphrase</span>
+        <input type="password" name="pass" minlength="10" maxlength="200" autocomplete="new-password" required>
+        <small>At least 10 characters. A few random words is easy to say and hard to guess.</small>
+      </label>
+      <label><span class="label-text">Type it again</span>
+        <input type="password" name="pass2" minlength="10" maxlength="200" autocomplete="new-password" required>
+      </label>
+      <% if (plainCount) { %>
+        <label class="check lock-wipe"><input type="checkbox" name="wipe" checked> Delete the <%= plainCount %> older message<%= plainCount === 1 ? '' : 's' %> that <%= plainCount === 1 ? "isn't" : "aren't" %> encrypted</label>
+      <% } %>
+      <p class="lock-error alert alert-error" role="alert" hidden></p>
+      <div class="lock-actions">
+        <button type="button" class="btn btn-ghost lock-cancel" hidden>Cancel</button>
+        <button class="btn lock-submit">Lock chat</button>
+      </div>
+    </form>
+
+    <form class="lock-form lock-unlock" novalidate hidden>
+      <h2 class="lock-title">Enter the passphrase</h2>
+      <p class="muted lock-text">This chat is end-to-end encrypted. Ask the people in it for the passphrase.</p>
+      <div class="lock-row">
+        <label class="sr-only" for="unlock-pass">Chat passphrase</label>
+        <input id="unlock-pass" type="password" name="pass" maxlength="200" autocomplete="off" required>
+        <button class="btn lock-submit">Unlock</button>
+      </div>
+      <p class="lock-error alert alert-error" role="alert" hidden></p>
+      <div class="lock-actions"><button type="button" class="btn btn-ghost lock-cancel" hidden>Cancel</button></div>
+    </form>
+
+    <div class="lock-form lock-waiting" hidden>
+      <h2 class="lock-title">Not locked yet</h2>
+      <p class="muted"><%= chat.kind === 'group' ? 'The group owner' : 'An admin' %> needs to set this chat's passphrase before anyone can send messages.</p>
+    </div>
+
+    <div class="lock-form lock-unsupported" hidden>
+      <h2 class="lock-title">Can't open encrypted chats</h2>
+      <p class="muted">This browser can't do the encryption. Try an up-to-date Chrome, Safari, Firefox or Edge.</p>
+    </div>
+  </div>
+
+  <div class="old-keys" hidden>
+    Some older messages use an earlier passphrase. <button type="button" class="link old-keys-unlock">Unlock them</button>
+  </div>
+
   <div class="msgs-scroll" tabindex="0" aria-label="Messages">
     <div class="msgs" role="log" aria-live="polite" aria-relevant="additions">
       <% if (hasMore) { %>
@@ -90,17 +150,17 @@
   <button type="button" class="new-below" hidden>New messages</button>
   <div class="chat-error alert alert-error" role="alert" hidden></div>
   <div id="chat-preview" class="preview chat-preview"></div>
-  <form class="composer" method="post" action="/chats/<%= chat.id %>/messages" enctype="multipart/form-data">
+  <form class="composer" method="post" action="/chats/<%= chat.id %>/messages" enctype="multipart/form-data" hidden>
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label class="attach" title="Attach pictures or videos (up to <%= maxFiles %>)">
+    <label class="attach" title="Attach pictures or videos (up to <%= maxFiles %>, <%= maxFileMb %> MB each)">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       <span class="sr-only">Attach pictures or videos</span>
       <input type="file" name="media" multiple
              accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime"
-             data-preview="#chat-preview" data-max="<%= maxFiles %>">
+             data-preview="#chat-preview" data-max="<%= maxFiles %>" data-max-mb="<%= maxFileMb %>" disabled>
     </label>
-    <textarea name="body" rows="1" maxlength="2000" placeholder="Message <%= chat.name %>" aria-label="Message <%= chat.name %>"></textarea>
-    <button class="btn btn-small send">Send</button>
+    <textarea name="body" rows="1" maxlength="2000" placeholder="Message <%= chat.name %>" aria-label="Message <%= chat.name %>" disabled></textarea>
+    <button class="btn btn-small send" disabled>Send</button>
   </form>
 </section>
 <%- include('partials/footer') %>

@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { query } = require('../db');
 const storage = require('../storage');
+const config = require('../config');
 const { flash, requireLogin, csrfValid } = require('../middleware');
 const { uploader, cleanupTemp } = require('../uploads');
 const { validatePassword } = require('../helpers');
@@ -34,6 +35,7 @@ router.post('/account/profile', uploadAvatar, async (req, res) => {
   if (files[0]) {
     try {
       avatar = await storage.save(files[0], { avatar: true });
+      console.log(`Profile picture saved for user ${req.user.id} (${config.cloudinaryEnabled ? 'Cloudinary' : 'local disk'})`);
     } catch (err) {
       console.error('Avatar upload failed:', err);
       return fail(502, 'Could not upload your picture. Please try again.');
@@ -53,7 +55,7 @@ router.post('/account/profile', uploadAvatar, async (req, res) => {
   if ((avatar || req.body.remove_avatar === 'on') && current.avatar_storage_id) {
     await storage.remove(current.avatar_storage_id);
   }
-  flash(req, 'success', 'Profile updated.');
+  flash(req, 'success', avatar ? 'Profile picture and bio saved.' : 'Profile updated.');
   res.redirect('/account');
 });
 
