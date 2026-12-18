@@ -152,7 +152,7 @@ function setUpMentions(area, getMembers) {
   });
   area.addEventListener('blur', () => setTimeout(close, 150));
 }
-document.querySelectorAll('textarea[data-mention]').forEach((area) => setUpMentions(area, loadMembers));
+document.querySelectorAll('textarea[data-mention]:not([data-mention="chat"])').forEach((area) => setUpMentions(area, loadMembers));
 
 // ---- Image lightbox on post pages ----
 document.addEventListener('click', (e) => {
@@ -439,13 +439,38 @@ document.addEventListener('submit', async (e) => {
 const chatBox = document.querySelector('[data-chat]');
 if (chatBox) setUpChat(chatBox);
 
-function linkify(text) {
+// "@name" for people in `people` ({ names: Map(lowercase -> name), me }) becomes a profile link.
+function mentionNodes(text, people) {
+  if (!people || !people.names.size) return [document.createTextNode(text)];
+  const out = [];
+  const re = /(^|[^A-Za-z0-9_.@/-])@([A-Za-z0-9_.-]{3,20})/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(text))) {
+    let name = m[2];
+    while (!people.names.has(name.toLowerCase()) && /[.-]$/.test(name) && name.length > 3) name = name.slice(0, -1);
+    const real = people.names.get(name.toLowerCase());
+    if (!real) continue;
+    const at = m.index + m[1].length;
+    if (at > last) out.push(document.createTextNode(text.slice(last, at)));
+    const a = document.createElement('a');
+    a.className = real.toLowerCase() === people.me ? 'mention mention-me' : 'mention';
+    a.href = `/u/${encodeURIComponent(real)}`;
+    a.textContent = `@${real}`;
+    out.push(a);
+    last = at + 1 + name.length;
+  }
+  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  return out;
+}
+
+function linkify(text, people) {
   const out = [];
   const re = /\bhttps?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/g;
   let last = 0;
   let m;
   while ((m = re.exec(text))) {
-    if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
+    if (m.index > last) out.push(...mentionNodes(text.slice(last, m.index), people));
     const a = document.createElement('a');
     a.href = m[0];
     a.textContent = m[0];
@@ -454,7 +479,7 @@ function linkify(text) {
     out.push(a);
     last = m.index + m[0].length;
   }
-  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  if (last < text.length) out.push(...mentionNodes(text.slice(last), people));
   return out;
 }
 
@@ -463,6 +488,7 @@ function setUpChat(chat) {
   const chatId = chat.dataset.chat;
   const csrf = chat.dataset.csrf;
   const me = chat.dataset.me;
+  const meName = chat.dataset.meName || '';
   const canSetKey = chat.hasAttribute('data-can-set-key');
   const viewingHistory = chat.hasAttribute('data-history');
   const scroller = chat.querySelector('.msgs-scroll');
@@ -486,6 +512,19 @@ function setUpChat(chat) {
   const maxBytes = (Number(fileInput.dataset.maxMb) || 10) * 1024 * 1024 - 64; // room for the scrambling overhead
   const ALLOWED = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
   const GROUP_MS = 5 * 60 * 1000;
+  const EMOJIS = ['👍', '❤️', '😂', '🔥', '💀', '😮'];
+  const replyBar = chat.querySelector('.reply-bar');
+  const seenLine = chat.querySelector('.seen-line');
+  const typingLine = chat.querySelector('.typing-line');
+  const status = chat.querySelector('.msgs-status');
+  const touchOnly = window.matchMedia('(hover: none)').matches;
+
+  // The people in this chat, for @mention links and suggestions.
+  const peopleNames = () => new Map([...chat.querySelectorAll('.people-list .who span')]
+    .map((el) => [el.textContent.toLowerCase(), el.textContent]));
+  const mentionPeople = () => ({ names: peopleNames(), me: meName.toLowerCase() });
+  // Set up before the Enter-to-send key below, so Enter picks a suggestion first.
+  setUpMentions(input, async () => [...peopleNames().values()].filter((n) => n !== meName).map((name) => ({ name })));
 
   // Passphrase versions for this chat, and the keys unlocked on this device.
   const keyInfo = new Map(JSON.parse(chat.dataset.keys || '[]').map((k) => [k.v, k]));
@@ -689,8 +728,148 @@ function setUpChat(chat) {
     }
   }
 
+  // A short description of a message, for reply quotes and the reply bar.
+  const texts = new Map();
+  function summarize(payload) {
+    const t = typeof payload.t === 'string' ? payload.t.replace(/\s+/g, ' ').trim() : '';
+    if (t) return t.length > 140 ? `${t.slice(0, 140)}…` : t;
+    const files = Array.isArray(payload.f) ? payload.f : [];
+    if (files.length > 1) return `${files.length} files`;
+    if (files.length) return String(files[0] && files[0].m).startsWith('image/') ? '📷 Picture' : '🎬 Video';
+    return 'Message';
+  }
+
+  async function decryptQuote(el) {
+    const quote = el.querySelector('.msg-quote[data-qenc]');
+    if (!quote || quote.dataset.done) return;
+    const textEl = quote.querySelector('.quote-text');
+    const key = unlocked.get(Number(quote.dataset.qkv));
+    if (!key) {
+      textEl.textContent = 'Encrypted with an earlier passphrase';
+      return;
+    }
+    quote.dataset.done = '1';
+    try {
+      textEl.textContent = summarize(await Lock.decryptJson(key, chatId, quote.dataset.qenc));
+    } catch {
+      textEl.textContent = "Couldn't decrypt this message.";
+    }
+  }
+
+  // ---------- Reactions ----------
+  // Each reaction is scrambled with the message id inside, so the server can't move it.
+  const reactionCache = new Map();
+  async function readReaction(r, msgId) {
+    const cacheKey = `${msgId}|${r.kv}|${r.b}`;
+    if (reactionCache.has(cacheKey)) return reactionCache.get(cacheKey);
+    const key = unlocked.get(Number(r.kv));
+    if (!key) return null;
+    let emoji = null;
+    try {
+      const p = await Lock.decryptJson(key, chatId, r.b);
+      if (Number(p.m) === msgId && EMOJIS.includes(p.e)) emoji = p.e;
+    } catch { /* not readable */ }
+    reactionCache.set(cacheKey, emoji);
+    return emoji;
+  }
+  const reactionsOf = (el) => {
+    const box = el.querySelector('.msg-reacts');
+    return box ? JSON.parse(box.dataset.reacts || '[]') : [];
+  };
+  let renderCount = 0;
+  async function renderReactions(el) {
+    const box = el.querySelector('.msg-reacts');
+    if (!box) return;
+    const turn = String(++renderCount);
+    box.dataset.turn = turn;
+    const msgId = Number(el.dataset.id);
+    const groups = new Map();
+    for (const r of reactionsOf(el)) {
+      const emoji = await readReaction(r, msgId);
+      if (!emoji) continue;
+      if (!groups.has(emoji)) groups.set(emoji, []);
+      groups.get(emoji).push(r);
+    }
+    if (box.dataset.turn !== turn) return; // a newer update is on its way
+    box.replaceChildren(...EMOJIS.filter((e) => groups.has(e)).map((emoji) => {
+      const who = groups.get(emoji);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = who.some((r) => String(r.u) === me) ? 'react-chip mine' : 'react-chip';
+      chip.dataset.emoji = emoji;
+      chip.title = who.map((r) => r.n).join(', ');
+      const count = document.createElement('span');
+      count.textContent = who.length;
+      chip.append(emoji, count);
+      chip.setAttribute('aria-label', `${emoji} ${who.length}: ${chip.title}`);
+      return chip;
+    }));
+  }
+  function updateReaction(id, change) {
+    const el = document.getElementById(`m${id}`);
+    const box = el && el.querySelector('.msg-reacts');
+    if (!box) return;
+    const list = reactionsOf(el).filter((r) => String(r.u) !== String(change.u));
+    if (!change.removed) list.push({ u: change.u, n: change.n, b: change.b, kv: change.kv });
+    box.dataset.reacts = JSON.stringify(list);
+    renderReactions(el);
+  }
+  async function react(el, emoji) {
+    const msgId = Number(el.dataset.id);
+    const mine = reactionsOf(el).find((r) => String(r.u) === me);
+    const remove = Boolean(mine) && (await readReaction(mine, msgId)) === emoji;
+    const key = unlocked.get(current);
+    if (!remove && !key) return refresh();
+    const body = new URLSearchParams({ _csrf: csrf });
+    let b = null;
+    if (remove) body.set('remove', '1');
+    else {
+      b = await Lock.encryptJson(key, chatId, { e: emoji, m: msgId });
+      body.set('key_version', String(current));
+      body.set('body', b);
+    }
+    try {
+      const res = await fetch(`/chats/${chatId}/messages/${msgId}/react`, {
+        method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't save that reaction.");
+      updateReaction(msgId, remove ? { u: me, removed: true } : { u: me, n: meName, b, kv: current });
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+
+  // One emoji picker, moved to whichever message it's opened on.
+  const picker = document.createElement('div');
+  picker.className = 'react-picker';
+  picker.setAttribute('role', 'menu');
+  picker.hidden = true;
+  for (const emoji of EMOJIS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.emoji = emoji;
+    b.textContent = emoji;
+    b.setAttribute('aria-label', `React ${emoji}`);
+    picker.append(b);
+  }
+  function closePicker() {
+    const open = picker.closest('.msg');
+    if (open) open.classList.remove('picking');
+    picker.hidden = true;
+  }
+  function openPicker(el) {
+    if (!picker.hidden && picker.closest('.msg') === el) return closePicker();
+    closePicker();
+    el.querySelector('.msg-tools').append(picker);
+    el.classList.add('picking');
+    picker.hidden = false;
+  }
+
   async function decryptMessage(el) {
-    const body = el.querySelector('[data-enc]');
+    decryptQuote(el);
+    renderReactions(el);
+    const body = el.querySelector('.msg-body[data-enc]');
     if (!body || body.dataset.done) return;
     const key = unlocked.get(Number(body.dataset.kv));
     const noteEl = body.querySelector('.enc-note');
@@ -707,8 +886,12 @@ function setUpChat(chat) {
       return;
     }
     const text = typeof payload.t === 'string' ? payload.t : '';
+    texts.set(el.dataset.id, summarize(payload));
+    // A reply names the message it answers inside the scrambled text. Hide a quote that doesn't match.
+    const quote = el.querySelector('.msg-quote[data-quote]');
+    if (quote && Number(payload.q) !== Number(quote.dataset.quote)) quote.remove();
     body.classList.remove('enc');
-    if (text) body.replaceChildren(...linkify(text));
+    if (text) body.replaceChildren(...linkify(text, mentionPeople()));
     else body.hidden = true;
     const box = el.querySelector('[data-files]');
     if (box) {
@@ -757,10 +940,14 @@ function setUpChat(chat) {
     if (later) later.before(el);
     else list.append(el);
     el.classList.add('flash-in');
+    list.append(status); // "Seen by" and "typing" stay under the newest message
     const empty = list.querySelector('.msgs-empty');
     if (empty) empty.remove();
     regroup();
     decryptMessage(el);
+    typing.delete(el.dataset.user);
+    showTyping();
+    showSeen();
     if (stick) toBottom();
     else {
       // Reading older messages: keep them still and offer a jump back down.
@@ -771,9 +958,128 @@ function setUpChat(chat) {
 
   function removeMessage(id) {
     const el = document.getElementById(`m${id}`);
-    if (el) el.remove();
+    if (el) {
+      if (picker.closest('.msg') === el) {
+        closePicker();
+        chat.append(picker);
+      }
+      el.remove();
+    }
+    list.querySelectorAll(`.msg-quote[data-quote="${Number(id)}"]`).forEach((q) => {
+      const gone = document.createElement('span');
+      gone.className = 'msg-quote quote-gone';
+      gone.textContent = 'Original message was deleted';
+      q.replaceWith(gone);
+    });
+    if (replyTo === Number(id)) cancelReply();
     regroup();
+    showSeen();
   }
+
+  // ---------- Seen by / typing ----------
+  const seen = new Map(JSON.parse(chat.dataset.seen || '[]').map((s) => [String(s.u), s]));
+  const typing = new Map(); // user id -> { n, until }
+  const joinNames = (names) => (names.length <= 1 ? names.join('')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+  function showSeen() {
+    const all = list.querySelectorAll('.msg[data-id]');
+    const last = all[all.length - 1];
+    if (!last || viewingHistory) {
+      seenLine.hidden = true;
+      return;
+    }
+    const id = Number(last.dataset.id);
+    const names = [...seen.values()]
+      .filter((s) => String(s.u) !== me && String(s.u) !== last.dataset.user && Number(s.r) >= id)
+      .map((s) => s.n);
+    seenLine.hidden = !names.length;
+    seenLine.textContent = !names.length ? '' : names.length > 4
+      ? `Seen by ${names.slice(0, 3).join(', ')} and ${names.length - 3} others`
+      : `Seen by ${joinNames(names)}`;
+  }
+  function showTyping() {
+    const now = Date.now();
+    for (const [u, t] of typing) if (t.until <= now) typing.delete(u);
+    const names = [...typing.values()].map((t) => t.n);
+    typingLine.hidden = !names.length;
+    if (!names.length) typingLine.textContent = '';
+    else if (names.length > 2) typingLine.textContent = 'Several people are typing…';
+    else typingLine.textContent = `${joinNames(names)} ${names.length > 1 ? 'are' : 'is'} typing…`;
+  }
+
+  // ---------- Replies ----------
+  let replyTo = null;
+  function startReply(el) {
+    replyTo = Number(el.dataset.id);
+    const author = el.querySelector('.msg-head .author');
+    replyBar.querySelector('.reply-bar-name').textContent = author ? author.textContent : '';
+    replyBar.querySelector('.reply-bar-snippet').textContent = texts.get(el.dataset.id) || '';
+    replyBar.hidden = false;
+    input.focus();
+  }
+  function cancelReply() {
+    replyTo = null;
+    replyBar.hidden = true;
+  }
+  replyBar.querySelector('.reply-cancel').addEventListener('click', () => {
+    cancelReply();
+    input.focus();
+  });
+  // Jump to the message a reply quotes (from further back if it isn't loaded).
+  function jumpTo(id) {
+    const target = document.getElementById(`m${id}`);
+    if (!target) {
+      window.location.href = `/chats/${chatId}?before=${Number(id) + 1}`;
+      return;
+    }
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    target.classList.remove('flash-hi');
+    void target.offsetWidth; // restart the animation
+    target.classList.add('flash-hi');
+  }
+
+  // Message tools: react, reply, quotes and reaction chips.
+  list.addEventListener('click', (e) => {
+    const tool = e.target.closest('.tool[data-act]');
+    if (tool) {
+      const el = tool.closest('.msg');
+      if (tool.dataset.act === 'reply') {
+        closePicker();
+        startReply(el);
+      } else openPicker(el);
+      return;
+    }
+    const pick = e.target.closest('.react-picker button');
+    if (pick) {
+      const el = pick.closest('.msg');
+      closePicker();
+      el.classList.remove('tools-open');
+      react(el, pick.dataset.emoji);
+      return;
+    }
+    const chip = e.target.closest('.react-chip');
+    if (chip) {
+      react(chip.closest('.msg'), chip.dataset.emoji);
+      return;
+    }
+    const quote = e.target.closest('.msg-quote[data-quote]');
+    if (quote) {
+      e.preventDefault();
+      jumpTo(quote.dataset.quote);
+      return;
+    }
+    // Phones have no hover: tapping a message shows its tools.
+    const msg = e.target.closest('.msg');
+    if (touchOnly && msg && !e.target.closest('a, button, img, video, form')) {
+      const wasOpen = msg.classList.contains('tools-open');
+      list.querySelectorAll('.msg.tools-open').forEach((m) => m.classList.remove('tools-open'));
+      closePicker();
+      msg.classList.toggle('tools-open', !wasOpen);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!picker.hidden && !e.target.closest('.react-picker, .tool[data-act="react"]')) closePicker();
+  });
 
   // Tell the server what's been seen, for unread counts.
   let readUpTo = lastId();
@@ -831,6 +1137,22 @@ function setUpChat(chat) {
       if (html.includes('msg-note')) refreshPeople();
     });
     stream.addEventListener('delete', (e) => removeMessage(JSON.parse(e.data).id));
+    stream.addEventListener('react', (e) => {
+      const change = JSON.parse(e.data);
+      updateReaction(change.id, change);
+    });
+    stream.addEventListener('seen', (e) => {
+      const s = JSON.parse(e.data);
+      const before = seen.get(String(s.u));
+      seen.set(String(s.u), { ...s, r: Math.max(Number(s.r), before ? Number(before.r) : 0) });
+      showSeen();
+    });
+    stream.addEventListener('typing', (e) => {
+      const t = JSON.parse(e.data);
+      typing.set(String(t.u), { n: t.n, until: Date.now() + 6000 });
+      showTyping();
+      setTimeout(showTyping, 6100);
+    });
     stream.addEventListener('key', (e) => {
       const k = JSON.parse(e.data);
       keyInfo.set(k.v, k);
@@ -853,13 +1175,24 @@ function setUpChat(chat) {
   };
   input.addEventListener('input', autosize);
 
-  // Enter sends, Shift+Enter makes a new line. On phones Enter is a new line.
-  const touchOnly = window.matchMedia('(hover: none)').matches;
+  // Enter sends, Shift+Enter makes a new line. On phones Enter is a new line. Escape cancels a reply.
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchOnly) {
       e.preventDefault();
       form.requestSubmit();
+    } else if (e.key === 'Escape' && replyTo) {
+      e.preventDefault();
+      cancelReply();
     }
+  });
+  // Let the others know someone is typing (at most every 3 seconds).
+  let typingSent = 0;
+  input.addEventListener('input', () => {
+    if (!input.value.trim() || Date.now() - typingSent < 3000) return;
+    typingSent = Date.now();
+    fetch(`/chats/${chatId}/typing`, {
+      method: 'POST', body: new URLSearchParams({ _csrf: csrf }), credentials: 'same-origin',
+    }).catch(() => {});
   });
 
   function clearFiles() {
@@ -919,7 +1252,12 @@ function setUpChat(chat) {
       data = new FormData();
       data.append('_csrf', csrf);
       data.append('key_version', String(current));
-      data.append('body', await Lock.encryptJson(key, chatId, { t: text, f: files.map((f) => ({ m: f.type })) }));
+      const payload = { t: text, f: files.map((f) => ({ m: f.type })) };
+      if (replyTo) {
+        payload.q = replyTo;
+        data.append('reply_to', String(replyTo));
+      }
+      data.append('body', await Lock.encryptJson(key, chatId, payload));
       for (const f of files) data.append('media', await Lock.encryptFile(key, chatId, f), 'file.bin');
     } catch {
       showError("Couldn't encrypt that. Try again.");
@@ -942,6 +1280,8 @@ function setUpChat(chat) {
         input.value = '';
         autosize();
         clearFiles();
+        cancelReply();
+        typingSent = 0;
         addMessage(res.html, { mine: true });
         readUpTo = Math.max(readUpTo, res.id);
       } else {
@@ -1019,5 +1359,6 @@ function setUpChat(chat) {
       }
     }
     refresh();
+    showSeen();
   })();
 }

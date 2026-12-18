@@ -46,8 +46,11 @@ function publishMessage(chatId, { id, html, modHtml, canDelete }) {
   }
 }
 
-function publish(chatId, event, data) {
-  for (const viewer of streams.get(chatId) || []) send(viewer.res, event, data);
+// An event for everyone with the chat open (except `skipUserId`, if given).
+function publish(chatId, event, data, skipUserId) {
+  for (const viewer of streams.get(chatId) || []) {
+    if (!skipUserId || viewer.userId !== skipUserId) send(viewer.res, event, data);
+  }
 }
 
 function close(chatId, viewer, reason) {

@@ -500,7 +500,7 @@ main.main-chat + .footer-wrap { display: none; }
 .msgs { padding: 10px 8px 12px; }
 .msgs-empty { text-align: center; padding: 48px 16px; }
 .load-older, .load-newer { display: block; padding: 8px; text-align: center; font-size: .85rem; color: var(--muted); }
-.msg { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 0 12px; margin-top: 8px; padding: 5px 8px; border-radius: 8px; }
+.msg { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 0 12px; margin-top: 8px; padding: 5px 8px; border-radius: 8px; }
 .msg:hover { background: rgba(255, 255, 255, .025); }
 .msg.cont { margin-top: 0; padding-top: 2px; }
 .msg.cont .msg-avatar { visibility: hidden; height: 0; }
@@ -515,11 +515,98 @@ main.main-chat + .footer-wrap { display: none; }
 .msg-media img { cursor: zoom-in; }
 .msg-media-many { grid-template-columns: 1fr 1fr; }
 .msg-media-many img, .msg-media-many video { width: 100%; aspect-ratio: 1; height: 100%; object-fit: cover; }
-.msg-delete { align-self: start; margin: 2px 0 0; font-size: .78rem; opacity: 0; transition: opacity .15s; }
-.msg-delete .link { color: var(--muted); }
-.msg-delete .link:hover { color: var(--danger); }
-.msg:hover .msg-delete, .msg:focus-within .msg-delete { opacity: 1; }
-@media (hover: none) { .msg-delete { opacity: .8; } }
+/* Message tools (react, reply, delete): float over the message on hover, or after a tap on phones. */
+.msg-tools {
+  position: absolute;
+  z-index: 3;
+  top: -14px;
+  right: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-hi);
+  border-radius: 8px;
+  background: var(--panel-2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+.msg:hover .msg-tools, .msg:focus-within .msg-tools, .msg.tools-open .msg-tools, .msg.picking .msg-tools { opacity: 1; pointer-events: auto; }
+@media (hover: none) {
+  .msg:hover .msg-tools, .msg:focus-within .msg-tools { opacity: 0; pointer-events: none; }
+  .msg.tools-open .msg-tools, .msg.picking .msg-tools { opacity: 1; pointer-events: auto; }
+  .msg.tools-open { background: rgba(255, 255, 255, .035); }
+}
+.msg-delete { display: flex; margin: 0; }
+.tool { display: grid; place-items: center; width: 32px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.tool:hover, .tool:focus-visible { background: rgba(255, 255, 255, .08); color: var(--text); }
+.tool-danger:hover { color: var(--danger); }
+.react-picker {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-hi);
+  border-radius: 999px;
+  background: var(--panel-2);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .5);
+}
+.react-picker button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.react-picker button:hover { background: rgba(255, 255, 255, .1); }
+.msg-reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.msg-reacts:empty { display: none; }
+.react-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border-hi);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: 600 .8rem var(--font-body);
+  cursor: pointer;
+}
+.react-chip:hover { border-color: var(--muted); }
+.react-chip.mine { border-color: var(--accent); background: rgba(212, 212, 216, .12); color: var(--accent-hi); }
+
+/* Reply quotes */
+.msg-quote {
+  display: flex;
+  flex-direction: column;
+  max-width: 520px;
+  margin: 3px 0 5px;
+  padding: 4px 10px;
+  border-left: 3px solid var(--border-hi);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .035);
+  color: var(--text-2);
+  font-size: .85rem;
+  line-height: 1.4;
+}
+a.msg-quote:hover { border-left-color: var(--muted); text-decoration: none; }
+.quote-name { color: var(--text); font-weight: 600; }
+.quote-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-gone { color: var(--muted); font-style: italic; }
+.msg.flash-hi { animation: flash-hi 1.8s ease-out; }
+@keyframes flash-hi { from { background: rgba(212, 212, 216, .2); } to { background: transparent; } }
+.reply-bar { display: flex; align-items: center; gap: 10px; margin: 0 14px 6px; padding: 7px 12px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--panel-2); font-size: .88rem; }
+.reply-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-bar-snippet { color: var(--text-2); }
+.reply-cancel { flex: none; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.reply-cancel:hover { color: var(--text); }
+
+/* Seen by / typing, under the newest message */
+.msgs-status p { margin: 4px 8px 0; font-size: .76rem; color: var(--muted); }
+.seen-line { text-align: right; }
+.typing-line { font-style: italic; }
+.composer .mention-wrap { flex: 1; min-width: 0; display: flex; }
+.composer .mention-list { top: auto; bottom: calc(100% + 6px); }
 .msg-note { display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 12px 0 4px; padding: 0 12px; text-align: center; font-size: .84rem; color: var(--muted); }
 .msg-note a { color: var(--text-2); font-weight: 600; }
 .msg-note time { font-size: .74rem; }
@@ -729,7 +816,8 @@ mark { padding: 0 1px; border-radius: 3px; background: rgba(212, 212, 216, .28);
   main.main-chat { padding-top: 10px; padding-bottom: 10px; padding-left: 8px; padding-right: 8px; }
   .chat-head { padding: 8px 10px; }
   .msgs { padding: 6px 2px 10px; }
-  .msg { gap: 0 10px; grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .msg { gap: 0 10px; grid-template-columns: 34px minmax(0, 1fr); }
+  .reply-bar { margin: 0 4px 6px; }
   .msg .avatar-sm { width: 34px; height: 34px; font-size: 1rem; }
   .composer { padding: 10px; gap: 6px; }
   .composer textarea { font-size: 16px; }

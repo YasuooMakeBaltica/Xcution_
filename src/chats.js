@@ -51,17 +51,38 @@ function canDeleteMessage(chat, viewer, message) {
   return message.user_id === viewer.id || viewer.is_admin || (chat.kind === 'group' && chat.owner_id === viewer.id);
 }
 
+// Each message comes with the one it replies to (r), if that still exists.
 const MESSAGE_SELECT = `
-  SELECT m.id, m.chat_id, m.user_id, m.body, m.system, m.key_version, m.created_at,
-    u.username, u.rank AS author_rank, u.avatar_url AS author_avatar, u.is_admin AS author_admin
-  FROM chat_messages m JOIN users u ON u.id = m.user_id`;
+  SELECT m.id, m.chat_id, m.user_id, m.body, m.system, m.key_version, m.created_at, m.reply_to,
+    u.username, u.rank AS author_rank, u.avatar_url AS author_avatar, u.is_admin AS author_admin,
+    r.id AS reply_id, r.body AS reply_body, r.key_version AS reply_kv, ru.username AS reply_username
+  FROM chat_messages m JOIN users u ON u.id = m.user_id
+  LEFT JOIN chat_messages r ON r.id = m.reply_to AND r.chat_id = m.chat_id AND NOT r.system
+  LEFT JOIN users ru ON ru.id = r.user_id`;
 
+// Adds pictures/videos and (scrambled) reactions to each message.
 async function attachMedia(messages) {
   if (!messages.length) return messages;
-  const { rows } = await query('SELECT * FROM chat_media WHERE message_id = ANY($1) ORDER BY position',
-    [messages.map((m) => m.id)]);
-  for (const m of messages) m.media = rows.filter((x) => x.message_id === m.id);
+  const ids = messages.map((m) => m.id);
+  const [{ rows }, { rows: reactions }] = await Promise.all([
+    query('SELECT * FROM chat_media WHERE message_id = ANY($1) ORDER BY position', [ids]),
+    query(`SELECT cr.message_id, cr.user_id AS u, u.username AS n, cr.body AS b, cr.key_version AS kv
+      FROM chat_reactions cr JOIN users u ON u.id = cr.user_id
+      WHERE cr.message_id = ANY($1) ORDER BY cr.created_at`, [ids]),
+  ]);
+  for (const m of messages) {
+    m.media = rows.filter((x) => x.message_id === m.id);
+    m.reactions = reactions.filter((x) => x.message_id === m.id).map(({ u, n, b, kv }) => ({ u, n, b, kv }));
+  }
   return messages;
+}
+
+// How far each person has read, for "Seen by". Only people who can open the chat.
+async function readPositions(chat, people) {
+  const allowed = new Set(people.map((p) => p.id));
+  const { rows } = await query(`SELECT r.user_id AS u, u.username AS n, r.last_read_id AS r
+    FROM chat_reads r JOIN users u ON u.id = r.user_id WHERE r.chat_id = $1`, [chat.id]);
+  return rows.filter((row) => allowed.has(row.u));
 }
 
 // Marks messages that follow one from the same person a few minutes earlier,
@@ -205,6 +226,6 @@ async function adminsChatId() {
 
 module.exports = {
   PAGE_SIZE, ACCESS_SQL, findChat, isMember, canAccess, canManage, canSetKey, listKeys, canDeleteMessage,
-  loadPage, loadAfter, loadMessage, markRead, unreadTotal, listChats, listPeople,
+  loadPage, loadAfter, loadMessage, markRead, readPositions, unreadTotal, listChats, listPeople,
   addSystemNote, removeMessageFiles, deleteChat, afterMemberGone, cleanUpForRemovedUser, adminsChatId,
 };

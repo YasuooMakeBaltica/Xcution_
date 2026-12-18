@@ -1,5 +1,6 @@
 <%- include('partials/header', { mainClass: 'main-chat' }) %>
-<section class="chat" data-chat="<%= chat.id %>" data-csrf="<%= csrf %>" data-me="<%= user.id %>"
+<section class="chat" data-chat="<%= chat.id %>" data-csrf="<%= csrf %>" data-me="<%= user.id %>" data-me-name="<%= user.username %>"
+         data-seen="<%= JSON.stringify(seen) %>"
          data-kv="<%= chat.key_version || '' %>" data-keys="<%= JSON.stringify(keys) %>"<%= canSetKey ? ' data-can-set-key' : '' %><%= before ? ' data-history' : '' %>>
   <header class="chat-head">
     <a class="chat-back" href="/chats" title="All chats" aria-label="All chats">
@@ -144,12 +145,20 @@
       <% if (before) { %>
         <a class="load-newer" href="/chats/<%= chat.id %>">Jump to newest messages</a>
       <% } %>
+      <div class="msgs-status" aria-live="polite">
+        <p class="seen-line" hidden></p>
+        <p class="typing-line" hidden></p>
+      </div>
     </div>
   </div>
 
   <button type="button" class="new-below" hidden>New messages</button>
   <div class="chat-error alert alert-error" role="alert" hidden></div>
   <div id="chat-preview" class="preview chat-preview"></div>
+  <div class="reply-bar" hidden>
+    <div class="reply-bar-text"><span class="muted">Replying to</span> <strong class="reply-bar-name"></strong> <span class="reply-bar-snippet"></span></div>
+    <button type="button" class="reply-cancel" title="Cancel reply" aria-label="Cancel reply">×</button>
+  </div>
   <form class="composer" method="post" action="/chats/<%= chat.id %>/messages" enctype="multipart/form-data" hidden>
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label class="attach" title="Attach pictures or videos (up to <%= maxFiles %>, <%= maxFileMb %> MB each)">
@@ -159,7 +168,7 @@
              accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime"
              data-preview="#chat-preview" data-max="<%= maxFiles %>" data-max-mb="<%= maxFileMb %>" disabled>
     </label>
-    <textarea name="body" rows="1" maxlength="2000" placeholder="Message <%= chat.name %>" aria-label="Message <%= chat.name %>" disabled></textarea>
+    <textarea name="body" rows="1" maxlength="2000" placeholder="Message <%= chat.name %>" aria-label="Message <%= chat.name %>" data-mention="chat" disabled></textarea>
     <button class="btn btn-small send" disabled>Send</button>
   </form>
 </section>

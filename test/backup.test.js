@@ -16,7 +16,9 @@ module.exports = async function backupTests({ base, db, browser, check, dir, dat
   async function snapshot() {
     const { rows: tables } = await db.query(`SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name <> 'session' ORDER BY 1`);
     const out = {};
-    for (const { table_name: t } of tables) out[t] = JSON.stringify((await db.query(`SELECT * FROM "${t}" ORDER BY 1`)).rows);
+    // Rows sorted as a whole: tables like chat_reads have several rows per first column,
+    // and their order on disk can change after a restore even though the data is the same.
+    for (const { table_name: t } of tables) out[t] = (await db.query(`SELECT * FROM "${t}"`)).rows.map((row) => JSON.stringify(row)).sort().join('\n');
     return out;
   }
   const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
@@ -30,7 +32,7 @@ module.exports = async function backupTests({ base, db, browser, check, dir, dat
   };
   await login(page);
   const before = await snapshot();
-  const counts = Object.fromEntries(await Promise.all(Object.keys(before).map(async (t) => [t, JSON.parse(before[t]).length])));
+  const counts = Object.fromEntries(await Promise.all(Object.keys(before).map(async (t) => [t, before[t] ? before[t].split('\n').length : 0])));
 
   // Download
   await page.goto(base + '/admin');

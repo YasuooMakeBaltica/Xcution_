@@ -14,6 +14,17 @@
       <time datetime="<%= ts.toISOString() %>" title="<%= ts.toUTCString() %>" data-ago><%= timeAgo(ts) %></time>
       <% if (!m.key_version) { %><span class="tag tag-plain" title="Sent before this chat was locked with a passphrase">not encrypted</span><% } %>
     </div>
+    <% if (m.reply_to) { %>
+      <% if (m.reply_id) { %>
+        <%# The message this one answers. Its text is unscrambled in the browser too. %>
+        <a class="msg-quote" href="#m<%= m.reply_id %>" data-quote="<%= m.reply_id %>"<% if (m.reply_kv) { %> data-qenc="<%= m.reply_body %>" data-qkv="<%= m.reply_kv %>"<% } %>>
+          <span class="quote-name"><%= m.reply_username %></span>
+          <span class="quote-text"><%= m.reply_kv ? 'Encrypted message' : String(m.reply_body || '').slice(0, 140) %></span>
+        </a>
+      <% } else { %>
+        <span class="msg-quote quote-gone">Original message was deleted</span>
+      <% } %>
+    <% } %>
     <% if (m.key_version) { %>
       <%# Scrambled in the sender's browser. The reader's browser unscrambles it with the chat passphrase. %>
       <div class="msg-body body enc" data-enc="<%= m.body %>" data-kv="<%= m.key_version %>"><span class="enc-note">Encrypted message</span></div>
@@ -34,12 +45,27 @@
       </div>
     <% } %>
     <% } %>
+    <% if (m.key_version) { %><div class="msg-reacts" data-reacts="<%= JSON.stringify(m.reactions || []) %>"></div><% } %>
   </div>
-  <% if (canDelete) { %>
-    <form class="msg-delete" method="post" action="/chats/<%= chatId %>/messages/<%= m.id %>/delete" data-confirm="Delete this message?">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <button class="link" title="Delete message">Delete</button>
-    </form>
+  <% if (m.key_version || canDelete) { %>
+  <div class="msg-tools">
+    <% if (m.key_version) { %>
+      <button type="button" class="tool" data-act="react" title="React" aria-label="React">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>
+      </button>
+      <button type="button" class="tool" data-act="reply" title="Reply" aria-label="Reply">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/></svg>
+      </button>
+    <% } %>
+    <% if (canDelete) { %>
+      <form class="msg-delete" method="post" action="/chats/<%= chatId %>/messages/<%= m.id %>/delete" data-confirm="Delete this message?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="tool tool-danger" title="Delete message" aria-label="Delete message">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+        </button>
+      </form>
+    <% } %>
+  </div>
   <% } %>
 </div>
 <% } %>

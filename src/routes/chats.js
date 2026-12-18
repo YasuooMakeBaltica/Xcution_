@@ -98,6 +98,13 @@ function namesText(names) {
 // Small per-member limits so nobody can flood a chat or the chat list.
 const sendLimit = rateLimit({ max: 12, windowMs: 10 * 1000 });
 const groupLimit = rateLimit({ max: 10, windowMs: 60 * 60 * 1000 });
+const reactLimit = rateLimit({ max: 30, windowMs: 10 * 1000 });
+const typingLimit = rateLimit({ max: 8, windowMs: 10 * 1000 });
+
+// Lets everyone with the chat open know how far someone has read ("Seen by").
+function publishSeen(chat, user, upTo) {
+  if (upTo) hub.publish(chat.id, 'seen', { u: user.id, n: user.username, r: upTo }, user.id);
+}
 
 function describeChat(chat, count) {
   if (chat.kind === 'public') return `Everyone · ${count} member${count === 1 ? '' : 's'}`;
@@ -171,10 +178,13 @@ router.get('/chats/:id', async (req, res) => {
   }
 
   if (!before && messages.length) {
-    await chats.markRead(chat.id, req.user.id, messages[messages.length - 1].id);
+    const newest = messages[messages.length - 1].id;
+    await chats.markRead(chat.id, req.user.id, newest);
+    publishSeen(chat, req.user, newest);
     res.locals.unreadChats = await chats.unreadTotal(req.user);
   }
   const people = await chats.listPeople(chat);
+  const seen = await chats.readPositions(chat, people);
   let addable = [];
   if (chat.kind === 'group') {
     ({ rows: addable } = await query(
@@ -184,7 +194,7 @@ router.get('/chats/:id', async (req, res) => {
   const { rows: [{ n: plainCount }] } = await query(
     'SELECT COUNT(*)::int AS n FROM chat_messages WHERE chat_id = $1 AND key_version IS NULL AND NOT system', [chat.id]);
   res.render('chat', {
-    title: chat.name, chat, messages, hasMore, before, people, addable, plainCount,
+    title: chat.name, chat, messages, hasMore, before, people, addable, plainCount, seen,
     subtitle: describeChat(chat, people.length),
     canManage: chats.canManage(chat, req.user),
     canSetKey: chats.canSetKey(chat, req.user),
@@ -249,6 +259,12 @@ router.post('/chats/:id/messages', uploadChatMedia, async (req, res) => {
     return fail(400, `Files in encrypted chats can be up to ${config.maxEncryptedBytes / 1024 / 1024} MB each.`);
   }
   if (sendLimit.hit(req.user.id)) return fail(429, "You're sending messages too fast. Wait a few seconds.");
+  // A reply must point at a message in this same chat; otherwise it's sent as a normal message.
+  let replyTo = toId(req.body.reply_to);
+  if (replyTo) {
+    const { rowCount } = await query('SELECT 1 FROM chat_messages WHERE id = $1 AND chat_id = $2 AND NOT system', [replyTo, chat.id]);
+    if (!rowCount) replyTo = null;
+  }
 
   const saved = [];
   try {
@@ -263,8 +279,8 @@ router.post('/chats/:id/messages', uploadChatMedia, async (req, res) => {
 
   const messageId = await withTransaction(async (db) => {
     const { rows: [m] } = await db.query(
-      'INSERT INTO chat_messages (chat_id, user_id, body, key_version) VALUES ($1, $2, $3, $4) RETURNING id',
-      [chat.id, req.user.id, body, chat.key_version]);
+      'INSERT INTO chat_messages (chat_id, user_id, body, key_version, reply_to) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [chat.id, req.user.id, body, chat.key_version, replyTo]);
     for (const [i, s] of saved.entries()) {
       await db.query('INSERT INTO chat_media (message_id, kind, url, storage_id, position) VALUES ($1, $2, $3, $4, $5)',
         [m.id, s.kind, s.url, s.storageId, i]);
@@ -302,7 +318,42 @@ router.post('/chats/:id/read', async (req, res) => {
   if (upTo) {
     const { rows: [{ max }] } = await query('SELECT COALESCE(MAX(id), 0) AS max FROM chat_messages WHERE chat_id = $1', [chat.id]);
     await chats.markRead(chat.id, req.user.id, Math.min(upTo, max));
+    publishSeen(chat, req.user, Math.min(upTo, max));
   }
+  res.status(204).end();
+});
+
+// Emoji reactions. The browser scrambles the emoji (together with the message
+// id, so it can't be moved to another message); remove=1 takes it away.
+router.post('/chats/:id/messages/:mid/react', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  const mid = toId(req.params.mid);
+  const { rows: [m] } = await query('SELECT id FROM chat_messages WHERE id = $1 AND chat_id = $2 AND NOT system', [mid, chat.id]);
+  if (!m) return res.status(404).json({ error: 'That message is gone.' });
+  if (reactLimit.hit(req.user.id)) return res.status(429).json({ error: "You're reacting too fast. Wait a few seconds." });
+  if (req.body.remove === '1') {
+    await query('DELETE FROM chat_reactions WHERE message_id = $1 AND user_id = $2', [m.id, req.user.id]);
+    hub.publish(chat.id, 'react', { id: m.id, u: req.user.id, removed: true });
+    return res.json({ ok: true });
+  }
+  if (!chat.key_version || toId(req.body.key_version) !== chat.key_version) {
+    return res.status(409).json({ error: 'The chat passphrase was changed. Refresh the page and enter the new one.' });
+  }
+  const body = cleanEnvelope(req.body.body, 200);
+  if (!body) return res.status(400).json({ error: 'Reactions have to be encrypted in the browser.' });
+  await query(`INSERT INTO chat_reactions (message_id, user_id, body, key_version) VALUES ($1, $2, $3, $4)
+    ON CONFLICT (message_id, user_id) DO UPDATE SET body = EXCLUDED.body, key_version = EXCLUDED.key_version, created_at = NOW()`,
+  [m.id, req.user.id, body, chat.key_version]);
+  hub.publish(chat.id, 'react', { id: m.id, u: req.user.id, n: req.user.username, b: body, kv: chat.key_version });
+  res.json({ ok: true });
+});
+
+// "Rook is typing…": passed on to the others with the chat open, never stored.
+router.post('/chats/:id/typing', async (req, res) => {
+  const chat = await chatFor(req);
+  if (!chat) return notFound(req, res);
+  if (!typingLimit.hit(req.user.id)) hub.publish(chat.id, 'typing', { u: req.user.id, n: req.user.username }, req.user.id);
   res.status(204).end();
 });
 

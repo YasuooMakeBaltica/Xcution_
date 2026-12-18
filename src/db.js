@@ -172,6 +172,18 @@ async function migrate() {
     -- Edited posts and comments say so.
     ALTER TABLE posts ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
     ALTER TABLE comments ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+
+    -- Chat replies point at the message they answer (it may be deleted later).
+    ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS reply_to INTEGER;
+    -- One emoji reaction per person per message, scrambled like the messages.
+    CREATE TABLE IF NOT EXISTS chat_reactions (
+      message_id  INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body        TEXT NOT NULL,
+      key_version INTEGER NOT NULL,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (message_id, user_id)
+    );
   `);
 }
 
