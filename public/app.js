@@ -203,8 +203,10 @@ document.addEventListener('submit', async (e) => {
 
 // ---- Install as an app ----
 // The service worker makes the site installable and shows a "no connection"
-// page when offline. Android's Chrome then offers the install, which our
-// "Install app" buttons trigger. iPhones install from Safari's Share menu.
+// page when offline. On phones an "Install app" button and a small pop-up
+// offer the app. When Chrome allows a one-tap install they trigger it;
+// otherwise (Chrome waits until you've used the site for a bit, and iPhones
+// never allow it) they show the steps for the phone's own menu.
 (() => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -212,25 +214,107 @@ document.addEventListener('submit', async (e) => {
   const installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   document.querySelectorAll('[data-app-installed]').forEach((el) => { el.hidden = !installed; });
   document.querySelectorAll('[data-app-steps]').forEach((el) => { el.hidden = installed; });
+  if (installed) return;
 
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const phone = ios || android;
+  const sheet = document.querySelector('[data-install-sheet]');
+  const memory = {
+    get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+    set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } },
+  };
   let offer = null;
-  const showButtons = (show) => document.querySelectorAll('[data-install]').forEach((b) => { b.hidden = !show; });
+  let sheetTimer = null;
+
+  // Steps with some words in bold: ['Tap ', ['⋮'], ' then ...'].
+  const steps = (parts) => {
+    const p = document.createElement('p');
+    parts.forEach((part) => {
+      if (Array.isArray(part)) {
+        const b = document.createElement('strong');
+        b.textContent = part[0];
+        p.append(b);
+      } else {
+        p.append(part);
+      }
+    });
+    return p;
+  };
+  const howTo = () => {
+    if (ios) return [steps(['Tap ', ['Share'], ' (the square with an arrow) in Safari, then ', ['Add to Home Screen'], ', then ', ['Add'], '.'])];
+    if (android) {
+      return [
+        steps(['Tap ', ['⋮'], ' at the top right of Chrome, then ', ['Add to Home screen'], ' (or ', ['Install app'], '), then ', ['Install'], '.']),
+        steps(['Using another browser? Open this page in Chrome first.']),
+      ];
+    }
+    return [steps(['Use your browser\'s menu or the install icon in the address bar.'])];
+  };
+
+  const showButtons = () => {
+    const show = !!offer || (phone && memory.get('xc-app') !== 'installed');
+    document.querySelectorAll('[data-install]').forEach((b) => { b.hidden = !show; });
+  };
+
+  const fillSheet = () => {
+    if (!sheet) return;
+    const body = sheet.querySelector('[data-install-how]');
+    body.replaceChildren(...(offer ? [steps(['Opens full screen from your home screen, like any other app.'])] : howTo()));
+    sheet.querySelector('[data-install-go]').hidden = !offer;
+    sheet.querySelector('[data-install-close]').textContent = offer ? 'Not now' : 'Got it';
+  };
+  const openSheet = () => {
+    if (!sheet) return;
+    clearTimeout(sheetTimer);
+    fillSheet();
+    sheet.hidden = false;
+  };
+  const closeSheet = () => {
+    if (sheet) sheet.hidden = true;
+  };
+
+  const install = async () => {
+    if (!offer) return openSheet();
+    const prompt = offer;
+    offer = null; // each offer can only be used once
+    closeSheet();
+    showButtons();
+    prompt.prompt();
+    const choice = await prompt.userChoice.catch(() => null);
+    if (choice && choice.outcome === 'accepted') memory.set('xc-app', 'installed');
+    showButtons();
+  };
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     offer = e;
-    showButtons(true);
+    showButtons();
+    if (sheet && !sheet.hidden) fillSheet();
   });
   window.addEventListener('appinstalled', () => {
     offer = null;
-    showButtons(false);
+    memory.set('xc-app', 'installed');
+    closeSheet();
+    showButtons();
   });
-  document.addEventListener('click', async (e) => {
-    if (!e.target.closest('[data-install]') || !offer) return;
-    const prompt = offer;
-    offer = null; // each offer can only be shown once
-    showButtons(false);
-    await prompt.prompt();
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-install], [data-install-go]')) install();
+    else if (e.target.closest('[data-install-close]')) {
+      memory.set('xc-app-later', String(Date.now()));
+      closeSheet();
+    }
   });
+
+  showButtons();
+  // Offer the app by itself on phones once logged in, but not over a chat's
+  // message box, and not again for a week after "Not now".
+  const later = Number(memory.get('xc-app-later')) || 0;
+  if (phone && sheet && memory.get('xc-app') !== 'installed' && Date.now() - later > 7 * 24 * 3600 * 1000 &&
+      document.querySelector('.nav-user') && !document.querySelector('.main-chat')) {
+    sheetTimer = setTimeout(openSheet, 1200);
+  }
 })();
 
 // ---- Chats: end-to-end encrypted, live, sent without reloading ----

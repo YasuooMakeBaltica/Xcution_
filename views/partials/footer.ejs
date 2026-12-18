@@ -5,5 +5,16 @@
       <% if (discordUrl) { %><a href="<%= discordUrl %>" target="_blank" rel="noopener noreferrer">Discord</a><% } %>
     </footer>
   </div>
+  <div class="install-sheet" data-install-sheet hidden role="dialog" aria-labelledby="install-title">
+    <img src="/icons/icon-192.png" alt="" width="48" height="48">
+    <div class="install-text">
+      <strong id="install-title">Get the <%= siteName %> app</strong>
+      <div data-install-how></div>
+    </div>
+    <div class="install-actions">
+      <button class="btn btn-small" type="button" data-install-go hidden>Install</button>
+      <button class="link" type="button" data-install-close>Not now</button>
+    </div>
+  </div>
 </body>
 </html>

@@ -51,7 +51,9 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - a strict Content Security Policy (CSP) limits what pages can load
 - **Installable app:** members can put the site on their home screen. It then opens full screen with the X icon,
   like any other app, and no app store is needed.
-  - Android: Chrome shows an **Install app** button in the menu bar (also on the Account page), or use Chrome's ⋮ menu
+  - Android: tap **Install app** in the menu bar or in the pop-up that appears on phones (also on the Account page).
+    When Chrome allows a one-tap install it opens straight away; until then (Chrome waits until you've used the
+    site for a little while) it shows the steps: ⋮ menu → **Add to Home screen** → **Install**
   - iPhone: in Safari, tap Share, then **Add to Home Screen**
   - the app stores only the site's look (styles, scripts, fonts, icons) and a "No connection" page on the phone.
     Pages, posts, chats and pictures always come fresh from the server.
