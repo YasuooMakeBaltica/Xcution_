@@ -1,21 +1,14 @@
 <%- include('partials/header') %>
 <div class="page-head">
-  <div>
-    <span class="kicker">// Clearance <b>admin</b></span>
-    <h1>Command</h1>
-  </div>
-  <div class="stats">
-    <div class="stat"><b><%= members.length %></b><span>Members</span></div>
-    <div class="stat"><b><%= invites.filter(function (i) { return !i.used_at && !i.revoked; }).length %></b><span>Open codes</span></div>
-  </div>
+  <h1>Admin</h1>
 </div>
 
 <section class="card">
-  <div class="card-head"><h2>Create an invite code</h2></div>
-  <p class="muted">Each code works for <strong>one</strong> signup, then it's burned. Send it to the person on Discord.</p>
+  <h2>Create an invite code</h2>
+  <p class="muted">Each code works for <strong>one</strong> signup, then it's used up. Send it to the person on Discord.</p>
   <% if (newCode) { %>
     <div class="new-code">
-      <span class="kicker">New <%= newCode.grantsAdmin ? 'admin ' : '' %>code</span>
+      <span class="muted">New <%= newCode.grantsAdmin ? 'admin ' : '' %>code:</span>
       <code id="new-code"><%= newCode.code %></code>
       <button type="button" class="btn btn-small" data-copy="#new-code">Copy</button>
     </div>
@@ -30,7 +23,7 @@
 </section>
 
 <section class="card">
-  <div class="card-head"><h2>Invite codes</h2></div>
+  <h2>Invite codes</h2>
   <% if (!invites.length) { %><p class="muted">No codes yet.</p><% } else { %>
   <div class="table-wrap">
     <table>
@@ -43,7 +36,7 @@
           <td>
             <% if (i.revoked) { %>Revoked
             <% } else if (i.used_at) { %>Used by <% if (i.used_by_name) { %><a href="/u/<%= encodeURIComponent(i.used_by_name) %>"><%= i.used_by_name %></a><% } else { %>(removed member)<% } %> · <%= timeAgo(i.used_at) %>
-            <% } else { %><span class="ok">● Open</span><% } %>
+            <% } else { %><span class="ok">Unused</span><% } %>
           </td>
           <td><%= i.created_by_name || '—' %></td>
           <td class="actions">
@@ -63,7 +56,7 @@
 </section>
 
 <section class="card" id="members">
-  <div class="card-head"><h2>Members</h2><span class="kicker"><b><%= members.length %></b> on roster</span></div>
+  <h2>Members (<%= members.length %>)</h2>
   <datalist id="rank-options">
     <% rankSuggestions.forEach(function (r) { %><option value="<%= r %>"><% }) %>
   </datalist>
@@ -90,7 +83,7 @@
             </form>
           </td>
           <td><%= m.post_count %></td>
-          <td><%= timeAgo(m.created_at) %></td>
+          <td class="nowrap"><%= timeAgo(m.created_at) %></td>
           <td class="actions">
             <form method="post" action="/admin/members/<%= m.id %>/role" class="inline"
                   data-confirm="<%= m.is_admin ? 'Remove admin from ' + m.username + '?' : 'Make ' + m.username + ' an admin?' %>">

@@ -1,18 +1,15 @@
 <%- include('partials/header') %>
 <div class="page-head">
-  <div>
-    <span class="kicker">// Signed in as <b><%= user.username %></b></span>
-    <h1>Account</h1>
-  </div>
+  <h1>Account</h1>
   <a class="btn btn-ghost btn-small" href="/u/<%= encodeURIComponent(user.username) %>">View my profile</a>
 </div>
 
 <section class="card">
-  <div class="card-head"><h2>Profile</h2><% if (profile.rank) { %><span class="tag"><%= profile.rank %></span><% } %></div>
+  <h2>Profile</h2>
   <form method="post" action="/account/profile" enctype="multipart/form-data">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="avatar-edit">
-      <div class="avatar-frame"><%- include('partials/avatar', { name: user.username, url: profile.avatar_url, size: 'md' }) %></div>
+      <%- include('partials/avatar', { name: user.username, url: profile.avatar_url, size: 'md' }) %>
       <label><span class="label-text">Profile picture</span>
         <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp">
         <small>JPG, PNG, GIF or WEBP, up to 5 MB. Cropped to a square.</small>
@@ -29,7 +26,7 @@
 </section>
 
 <section class="card">
-  <div class="card-head"><h2>Change password</h2></div>
+  <h2>Change password</h2>
   <form method="post" action="/account/password">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label><span class="label-text">Current password</span>

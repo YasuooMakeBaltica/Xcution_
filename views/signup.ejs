@@ -2,8 +2,7 @@
 <div class="gate">
   <div class="gate-logo"><%- include('partials/logo', { size: 'lg', worn: true }) %></div>
   <section class="card">
-    <div class="caution-tape" aria-hidden="true"><span>INVITE ONLY ✕ NO CODE NO ENTRY ✕ INVITE ONLY ✕ NO CODE NO ENTRY ✕ INVITE ONLY ✕ NO CODE NO ENTRY ✕</span></div>
-    <h1>Join the crew</h1>
+    <h1>Join</h1>
     <p class="sub">You need an invite code from an admin.</p>
     <form method="post" action="/signup" autocomplete="on">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -24,7 +23,7 @@
       </label>
       <button class="btn btn-block">Create account</button>
     </form>
-    <p class="alt">Already in? <a href="/login">Log in</a></p>
+    <p class="alt">Already a member? <a href="/login">Log in</a></p>
   </section>
 </div>
 <%- include('partials/footer') %>

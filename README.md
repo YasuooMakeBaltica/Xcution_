@@ -19,7 +19,7 @@ Once they're in, they can post text, images and videos, and comment on each othe
   - click an image to view it full screen
 - **Reactions:** 🔥 💀 💯 😂 on every post, toggled instantly
 - **Comments** on every post
-- **Pinned posts:** admins pin announcements to the top of the feed (they get a PINNED stamp)
+- **Pinned posts:** admins pin announcements to the top of the feed (they get a 📌 Pinned label)
 - **Profiles** at `/u/<username>`: profile picture, bio (up to 300 characters), rank, post and comment counts
 - Members can delete their own posts and comments. Admins can delete anyone's.
 - **Security:**
@@ -32,8 +32,9 @@ Once they're in, they can post text, images and videos, and comment on each othe
 
 ## Look and feel
 
-Dark ops theme: stencil lettering, tactical grid background, hazard stripes, "classified file" style posts, and a green X logo
-that's worn/scuffed when big and clean when small.
+Clean and minimal: plain dark background, simple rounded cards and a green accent. Headings use stencil lettering, and the
+green X logo looks worn/scuffed when big and clean when small. Animations are kept light: the logo stamps in with a shine,
+cards fade in as you scroll, and reactions pop when you tap them.
 
 - Fonts: [Big Shoulders Stencil Display and Big Shoulders Display](https://github.com/xotypeco/big_shoulders),
   bundled in `public/fonts/` under the SIL Open Font License (see `public/fonts/OFL-LICENSE.txt`).

@@ -47,9 +47,7 @@ router.get('/', requireLogin, async (req, res) => {
     [PAGE_SIZE + 1, (page - 1) * PAGE_SIZE]);
   const hasMore = rows.length > PAGE_SIZE;
   const posts = await loadPostsWithExtras(rows.slice(0, PAGE_SIZE), req.user.id);
-  const { rows: [stats] } = await query(
-    'SELECT (SELECT COUNT(*)::int FROM users) AS members, (SELECT COUNT(*)::int FROM posts) AS posts');
-  res.render('feed', { title: 'Feed', posts, page, hasMore, stats });
+  res.render('feed', { title: 'Feed', posts, page, hasMore });
 });
 
 router.get('/posts/new', requireLogin, (req, res) => {

@@ -1,9 +1,6 @@
 <%- include('partials/header') %>
 <div class="page-head">
-  <div>
-    <span class="kicker">// New <b>file</b></span>
-    <h1>New post</h1>
-  </div>
+  <h1>New post</h1>
 </div>
 <section class="card">
   <form method="post" action="/posts" enctype="multipart/form-data">
@@ -22,7 +19,7 @@
       <small>Up to 8 files · images up to 10 MB · videos up to 100 MB</small>
     </label>
     <div id="preview" class="preview"></div>
-    <button class="btn btn-block" data-busy="Uploading…">Post it</button>
+    <button class="btn btn-block" data-busy="Uploading…">Post</button>
   </form>
 </section>
 <%- include('partials/footer') %>

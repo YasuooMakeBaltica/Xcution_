@@ -1,10 +1,8 @@
 <article class="card post-card rise<%= post.pinned_at ? ' pinned' : '' %>" id="post-<%= post.id %>">
-  <div class="card-head">
-    <span class="kicker">File <b>#<%= String(post.id).padStart(4, '0') %></b></span>
-    <span class="kicker"><%= post.media.length ? post.media.length + ' attachment' + (post.media.length === 1 ? '' : 's') : 'Text' %></span>
+  <div class="post-top">
+    <%- include('byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at }) %>
+    <% if (post.pinned_at) { %><span class="pin-badge">📌 Pinned</span><% } %>
   </div>
-  <% if (post.pinned_at) { %><span class="stamp" aria-label="Pinned">Pinned</span><% } %>
-  <%- include('byline', { name: post.username, rank: post.author_rank, admin: post.author_admin, avatar: post.author_avatar, when: post.created_at }) %>
   <h2><a href="/posts/<%= post.id %>"><%= post.title %></a></h2>
   <% if (post.body) { %>
     <div class="body clamp"><%- formatText(post.body) %></div>
@@ -26,6 +24,6 @@
   <% } %>
   <div class="card-foot">
     <%- include('reactions', { post: post, back: (locals.url || '/') + '#post-' + post.id }) %>
-    <a class="comment-link" href="/posts/<%= post.id %>#comments">Comments <b><%= post.comment_count %></b> →</a>
+    <a class="comment-link" href="/posts/<%= post.id %>#comments">💬 <%= post.comment_count %> comment<%= post.comment_count === 1 ? '' : 's' %></a>
   </div>
 </article>
