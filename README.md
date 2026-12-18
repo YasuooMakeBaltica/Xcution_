@@ -147,8 +147,9 @@ Running all month uses about 744 of the 750 free hours Render gives each workspa
 ### 5. GitHub Pages landing page
 1. In GitHub, open the repo's **Settings → Pages**.
 2. Under **Source**, pick **Deploy from a branch**, choose your branch and set the folder to `/docs`.
-3. Edit the bottom of `docs/index.html` and fill in `MEMBERS_URL` (your Render URL) and `DISCORD_URL`.
-   Until `MEMBERS_URL` is set, the page shows "Members area coming soon" and the buttons stay hidden.
+3. The page links to the members area and the Android app at `https://xcution-6ufh.onrender.com`. If the Render
+   address ever changes, update the two links in `docs/index.html`. To add a **Join the Discord** button, put your
+   invite link in `DISCORD_URL` at the bottom of that file.
 
 ### Calls on every network (optional)
 Calls work out of the box on most home Wi-Fi and phone networks. Some strict networks (offices, schools, a few

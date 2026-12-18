@@ -47,7 +47,7 @@
     .btn.ghost { background: transparent; border-color: var(--border); color: var(--text); }
     .btn.ghost:hover { border-color: var(--muted); }
     .hidden { display: none !important; }
-    .soon { margin: 0; font-size: .9rem; color: var(--muted); animation: rise .5s ease-out .7s both; }
+    .note { margin: 22px 0 0; font-size: .85rem; color: var(--muted); animation: rise .5s ease-out .8s both; }
 
     @keyframes stamp-in { 0% { opacity: 0; transform: scale(1.5) rotate(-3deg); } 55% { opacity: 1; transform: scale(.97); } 75% { transform: scale(1.01); } 100% { opacity: 1; transform: none; } }
     @keyframes shine { from { background-position: 100% 0, 0 0; } to { background-position: 0 0, 0 0; } }
@@ -69,20 +69,15 @@
     <h1 class="logo" aria-label="XCUTION"><span class="x" aria-hidden="true">X</span><span aria-hidden="true">CUTION</span></h1>
     <p class="tagline">Members only · Invite required</p>
     <div class="buttons">
-      <!-- Fill in MEMBERS_URL and DISCORD_URL in the script at the bottom of this file. -->
-      <a class="btn hidden" id="members" href="#">Members area</a>
+      <a class="btn" id="members" href="https://xcution-6ufh.onrender.com/">Members area</a>
+      <a class="btn ghost" id="android" href="https://xcution-6ufh.onrender.com/download/xcution.apk" download="XCUTION.apk">Android app</a>
+      <!-- To show a Discord button, put your invite link in DISCORD_URL at the bottom of this file. -->
       <a class="btn ghost hidden" id="discord" href="#" target="_blank" rel="noopener noreferrer">Join the Discord</a>
     </div>
-    <p class="soon" id="soon">Members area coming soon.</p>
+    <p class="note">iPhone: open the members area in Safari, tap Share, then Add to Home Screen.</p>
   </main>
   <script>
-    var MEMBERS_URL = '';  // your Render URL, e.g. 'https://xcution.onrender.com'
     var DISCORD_URL = '';  // your Discord invite, e.g. 'https://discord.gg/yourcode'
-    if (MEMBERS_URL) {
-      var m = document.getElementById('members');
-      m.href = MEMBERS_URL; m.classList.remove('hidden');
-      document.getElementById('soon').classList.add('hidden');
-    }
     if (DISCORD_URL) {
       var d = document.getElementById('discord');
       d.href = DISCORD_URL; d.classList.remove('hidden');
