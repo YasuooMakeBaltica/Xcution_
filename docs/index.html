@@ -7,16 +7,16 @@
   <meta name="description" content="Xcution — members only.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <style>
-    :root { --bg: #0b0b0d; --text: #ececf1; --muted: #8e8e9a; --accent: #e11d48; --accent-2: #ff4d6d; color-scheme: dark; }
+    :root { --bg: #0b0b0d; --text: #ececf1; --muted: #8e8e9a; --accent: #15803d; --accent-2: #16a34a; color-scheme: dark; }
     * { box-sizing: border-box; }
     html { background: var(--bg); }
     body {
       margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 24px;
-      background: radial-gradient(ellipse at center, #2a0b14 0%, var(--bg) 60%);
+      background: radial-gradient(ellipse at center, #0c2617 0%, var(--bg) 60%);
       color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
-    h1 { font-size: clamp(3rem, 13vw, 7rem); font-weight: 900; letter-spacing: .18em; margin: 0 0 8px; padding-left: .18em; }
-    h1 span { color: var(--accent); text-shadow: 0 0 40px rgba(225, 29, 72, .8); }
+    h1 { font-size: clamp(2.6rem, 12vw, 6.5rem); font-weight: 900; letter-spacing: .2em; margin: 0; padding-left: .2em; color: #fff; }
+    .bar { width: 96px; height: 6px; border-radius: 3px; background: var(--accent-2); margin: 18px auto 22px; }
     p { color: var(--muted); margin: 0 0 32px; font-size: 1.1rem; }
     .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
     a.btn { display: inline-block; padding: 12px 24px; border-radius: 8px; font-weight: 700; text-decoration: none; background: var(--accent); color: #fff; }
@@ -29,7 +29,8 @@
 </head>
 <body>
   <main>
-    <h1><span>X</span>CUTION</h1>
+    <h1>XCUTION</h1>
+    <div class="bar"></div>
     <p>Members only. Invite required.</p>
     <div class="buttons">
       <!-- Paste your Render URL (e.g. https://xcution.onrender.com) into MEMBERS_URL below. -->
