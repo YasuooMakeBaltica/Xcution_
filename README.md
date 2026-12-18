@@ -43,6 +43,8 @@ Once they're in, they can post text, images and videos, comment on each other's 
 - **Pinned posts:** admins pin announcements to the top of the feed (they get a 📌 Pinned label)
 - **Profiles** at `/u/<username>`: profile picture, bio (up to 300 characters), rank, post and comment counts
 - Members can delete their own posts and comments. Admins can delete anyone's.
+- **Backups:** admins download everything (members, posts, chats, invite codes) as one file and can load it back,
+  all from the Admin page. See [BACKUPS.md](BACKUPS.md), which also explains how to go back to an earlier version of the code.
 - **Security:**
   - passwords are hashed with bcrypt
   - forms are protected against cross-site request forgery (CSRF)
@@ -143,6 +145,7 @@ src/chats.js           chat data and who-can-do-what rules
 src/chat-hub.js        keeps track of open chat pages and pushes new messages to them
 public/lock.js         chat encryption in the browser (passphrase keys, scrambling, key storage)
 src/service-worker.js  makes the site installable and shows the offline page (served at /sw.js)
+src/backup.js          database backups (download and restore); scripts/ has npm run backup / restore
 public/manifest.webmanifest  app name, colors and home-screen icons (public/icons/)
 android/               the Android app (built file: public/download/xcution.apk)
 src/uploads.js         shared upload handling (size and type limits)

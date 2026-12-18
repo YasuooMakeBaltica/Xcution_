@@ -6,6 +6,12 @@ const storage = require('../storage');
 const { deleteMediaFiles } = require('./posts');
 const chats = require('../chats');
 const hub = require('../chat-hub');
+const os = require('os');
+const fs = require('fs/promises');
+const bcrypt = require('bcryptjs');
+const multer = require('multer');
+const backup = require('../backup');
+const { csrfValid } = require('../middleware');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -87,6 +93,78 @@ router.post('/members/:id/delete', async (req, res) => {
   // Their sessions stop working on the next request, because loadUser finds no user.
   flash(req, 'success', 'Member removed, along with their posts, comments and chat messages.');
   res.redirect('/admin');
+});
+
+// ---- Backups ----
+// Everything in the database as one file (logins excluded).
+router.post('/backup', async (req, res) => {
+  const data = await backup.createBackup();
+  const counts = backup.summary(data);
+  console.log(`Backup downloaded by ${req.user.username}: ${counts.members} members, ${counts.posts} posts, ${counts.messages} chat messages.`);
+  res.set({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${backup.fileName()}"`,
+    'Cache-Control': 'no-store',
+  });
+  res.send(JSON.stringify(data));
+});
+
+const backupUpload = multer({ dest: os.tmpdir(), limits: { fileSize: 200 * 1024 * 1024, files: 1, fields: 5 } }).single('backup');
+
+// Replaces everything with a backup file. Needs the admin's password and "RESTORE" typed out.
+router.post('/restore', (req, res, next) => backupUpload(req, res, (err) => {
+  if (err) req.uploadError = err.code === 'LIMIT_FILE_SIZE' ? 'That backup file is too big (max 200 MB).' : "That backup file couldn't be uploaded.";
+  next();
+}), async (req, res) => {
+  const file = req.file;
+  try {
+    if (!csrfValid(req)) {
+      flash(req, 'error', 'That form expired. Refresh the page and try again.');
+      return res.redirect('/admin#backup');
+    }
+    if (req.uploadError || !file) {
+      flash(req, 'error', req.uploadError || 'Pick a backup file to restore.');
+      return res.redirect('/admin#backup');
+    }
+    if (String(req.body.confirm || '').trim() !== 'RESTORE') {
+      flash(req, 'error', 'Type RESTORE (in capitals) to confirm.');
+      return res.redirect('/admin#backup');
+    }
+    const { rows: [me] } = await query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+    if (!me || !(await bcrypt.compare(String(req.body.password || ''), me.password_hash))) {
+      flash(req, 'error', 'Wrong password, nothing was restored.');
+      return res.redirect('/admin#backup');
+    }
+    let data;
+    try {
+      data = JSON.parse(await fs.readFile(file.path, 'utf8'));
+    } catch {
+      flash(req, 'error', "That file isn't an XCUTION backup.");
+      return res.redirect('/admin#backup');
+    }
+    const problem = backup.problemWith(data);
+    if (problem) {
+      flash(req, 'error', problem);
+      return res.redirect('/admin#backup');
+    }
+    let counts;
+    try {
+      counts = await backup.restoreBackup(data);
+    } catch (err) {
+      console.error('Restore failed, nothing was changed:', err.message);
+      flash(req, 'error', `That backup couldn't be loaded, so nothing was changed. (${err.userMessage || err.message})`);
+      return res.redirect('/admin#backup');
+    }
+    hub.kickAll();
+    console.log(`Backup from ${data.createdAt} restored by ${req.user.username}.`);
+    // Everyone's logins were cleared, including this one: start fresh.
+    req.session.regenerate(() => {
+      flash(req, 'success', `Backup restored: ${counts.members} members, ${counts.posts} posts, ${counts.messages} chat messages. Everyone needs to log in again.`);
+      res.redirect('/login');
+    });
+  } finally {
+    if (file) fs.unlink(file.path).catch(() => {});
+  }
 });
 
 module.exports = router;

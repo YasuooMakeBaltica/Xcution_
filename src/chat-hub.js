@@ -50,9 +50,14 @@ function kickEverywhere(userId, reason) {
   for (const chatId of [...streams.keys()]) kick(chatId, userId, reason);
 }
 
+// After a backup is restored, every open chat page reconnects from scratch.
+function kickAll() {
+  for (const chatId of [...streams.keys()]) kick(chatId, null, 'restored');
+}
+
 // Comment lines keep proxies from closing quiet connections.
 setInterval(() => {
   for (const set of streams.values()) for (const viewer of set) viewer.res.write(': ping\n\n');
 }, 25000).unref();
 
-module.exports = { CSRF_SLOT, join, send, publishMessage, publish, kick, kickEverywhere };
+module.exports = { CSRF_SLOT, join, send, publishMessage, publish, kick, kickEverywhere, kickAll };

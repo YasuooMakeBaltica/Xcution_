@@ -614,6 +614,12 @@ main.main-chat + .footer-wrap { display: none; }
   .rise.waiting { opacity: 1; transform: none; }
 }
 
+/* Admin backup */
+.backup-note { margin: 0 0 14px; line-height: 1.55; font-size: .93rem; }
+.restore { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+.restore summary { cursor: pointer; color: var(--text-2); font-weight: 600; }
+.restore[open] summary { margin-bottom: 12px; }
+
 /* ==========================================================================
    Installable app
    ========================================================================== */

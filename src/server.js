@@ -60,7 +60,8 @@ app.use(helmet({
   },
 }));
 
-app.get('/healthz', (req, res) => res.send('ok'));
+// Health check; also shows which version is running (Render sets RENDER_GIT_COMMIT).
+app.get('/healthz', (req, res) => res.type('text').send(`ok ${(process.env.RENDER_GIT_COMMIT || 'dev').slice(0, 7)}`));
 
 // Installable app: the service worker (see service-worker.js) and the page it
 // shows when the phone is offline. The worker's file list uses the current

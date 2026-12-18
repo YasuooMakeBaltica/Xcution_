@@ -106,4 +106,31 @@
     </table>
   </div>
 </section>
+<section class="card" id="backup">
+  <h2>Backup</h2>
+  <p class="muted backup-note">Download everything on the site (members, posts, comments, chats and invite codes) as one file.
+    Keep it somewhere private: it includes members' scrambled passwords and the encrypted chats. Pictures and videos stay on Cloudinary.</p>
+  <form method="post" action="/admin/backup" class="inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn">Download backup</button>
+  </form>
+  <details class="restore">
+    <summary>Restore from a backup</summary>
+    <p class="muted backup-note">Replaces <strong>everything</strong> on the site with the backup file. Everyone (you too) has to log in again afterwards.
+      If anything goes wrong while loading it, nothing is changed.</p>
+    <form method="post" action="/admin/restore" enctype="multipart/form-data" data-confirm="Replace everything on the site with this backup?">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label><span class="label-text">Backup file</span>
+        <input type="file" name="backup" accept=".json,application/json" required>
+      </label>
+      <label><span class="label-text">Your password</span>
+        <input type="password" name="password" required autocomplete="current-password">
+      </label>
+      <label><span class="label-text">Type RESTORE to confirm</span>
+        <input name="confirm" required autocomplete="off" spellcheck="false">
+      </label>
+      <button class="btn btn-ghost danger" data-busy="Restoring…">Restore backup</button>
+    </form>
+  </details>
+</section>
 <%- include('partials/footer') %>
