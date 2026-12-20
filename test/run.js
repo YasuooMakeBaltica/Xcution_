@@ -1,6 +1,6 @@
 // Runs the automated tests in a real browser against a real (test) database.
 //   npm test                 everything
-//   npm test -- site app     just some groups (site, app, posts, chat, security)
+//   npm test -- site app     just some groups (site, app, posts, chat, security, admin, calls)
 // Needs: a Postgres database only for tests (TEST_DATABASE_URL, its name must
 // contain "test") and Playwright's Chromium (npx playwright install chromium).
 require('dotenv').config({ quiet: true }); // TEST_DATABASE_URL can live in .env
@@ -16,6 +16,7 @@ const GROUPS = [
   { name: 'posts', suites: ['posts'] },
   { name: 'chat', suites: ['chat'] },
   { name: 'security', suites: ['security'] },
+  { name: 'admin', suites: ['admin'] },
   { name: 'calls', suites: ['calls'], fakeMedia: true },
 ];
 

@@ -159,7 +159,7 @@ module.exports = async function securityTests({ base, db, browser, check }) {
   const pawnStream = await openStream(await cookieOf(pawnTablet), 1);
   check(await sessionsOf(pawnId) === 2, 'member logged in on two devices');
   await boss.goto(`${base}/admin`);
-  await boss.locator('#members tr', { has: boss.locator('a:text-is("Pawn")') }).locator('button:has-text("Remove")').last().click();
+  await boss.locator('.member[data-member="Pawn"]').locator('button:has-text("Remove")').last().click();
   await waitFor(() => pawnStream.ended);
   check(await sessionsOf(pawnId) === 0, 'removing a member deletes all their logins');
   check(/removed/.test((pawnStream.gone() || {}).data?.reason || ''), 'their open chats close right away');

@@ -369,9 +369,26 @@ setInterval(() => {
 document.querySelectorAll('input[data-filter]').forEach((input) => {
   const list = document.querySelector(input.dataset.filter);
   input.hidden = false;
+  const empty = list.parentElement.querySelector('.filter-empty');
   input.addEventListener('input', () => {
     const q = input.value.trim().toLowerCase();
-    list.querySelectorAll('[data-name]').forEach((item) => { item.hidden = Boolean(q) && !item.dataset.name.includes(q); });
+    const items = [...list.querySelectorAll('[data-name]')];
+    items.forEach((item) => { item.hidden = Boolean(q) && !item.dataset.name.includes(q); });
+    if (empty) empty.hidden = items.some((item) => !item.hidden);
+  });
+});
+
+// ---- Small pop-up menus (admin rank and ban pickers) close when you click elsewhere ----
+document.addEventListener('click', (e) => {
+  document.querySelectorAll('details[data-menu][open]').forEach((menu) => {
+    if (!menu.contains(e.target)) menu.open = false;
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('details[data-menu][open]').forEach((menu) => {
+    menu.open = false;
+    menu.querySelector('summary').focus();
   });
 });
 

@@ -394,8 +394,6 @@ tr.dim td { color: var(--muted); }
 td.actions { white-space: nowrap; text-align: right; }
 td.actions form + form { margin-left: 14px; }
 td .who { display: flex; align-items: center; gap: 8px; }
-.rank-form { display: flex; gap: 5px; align-items: center; }
-.rank-form input { width: 104px; padding: 5px 9px; font-size: .88rem; }
 .ok { color: var(--accent-hi); }
 
 /* ---------- Chats ---------- */
@@ -715,6 +713,66 @@ a.msg-quote:hover { border-left-color: var(--muted); text-decoration: none; }
   .rise.waiting { opacity: 1; transform: none; }
 }
 
+.fine-print { margin: 12px 0 0; font-size: .8rem; color: var(--muted); text-align: center; }
+
+/* Admin: members */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.card > .section-head h2 { margin: 0; }
+.member-filter { width: 260px; max-width: 100%; padding: 8px 12px; font-size: .92rem; }
+.admin-note { margin: 0 0 14px; font-size: .88rem; }
+.admin-note code { color: var(--text); }
+.members { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.member { padding: 14px 16px; border-top: 1px solid var(--border); }
+.member:first-child { border-top: 0; }
+.member.is-banned { background: rgba(239, 83, 80, .05); }
+.member-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.member .who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; font-weight: 600; }
+.member .who a { color: var(--text); }
+.member .who .muted { font-weight: 400; }
+.tag-banned { color: #ff8a80; border-color: rgba(239, 83, 80, .55); background: rgba(239, 83, 80, .12); }
+.member-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; margin: 12px 0 0; font-size: .88rem; }
+.member-facts > div { min-width: 0; }
+.member-facts dt { color: var(--muted); font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.member-facts dd { margin: 1px 0 0; color: var(--text-2); overflow-wrap: anywhere; }
+.member-facts code { color: var(--text); font-size: .86rem; }
+.ip-blocked { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: rgba(239, 83, 80, .14); color: #ff8a80; font-size: .7rem; font-weight: 700; vertical-align: 1px; }
+.member-note { margin: 10px 0 0; font-size: .86rem; color: var(--text-2); }
+.member-note a { color: var(--text); font-weight: 600; }
+.ban-note { color: #ff8a80; }
+.member-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.member-actions form { margin: 0; }
+.member-actions .link.danger { margin-left: 6px; font-size: .9rem; }
+details[data-menu] > summary { list-style: none; cursor: pointer; }
+details[data-menu] > summary::-webkit-details-marker { display: none; }
+.btn-warn { color: #ff8a80; border-color: rgba(239, 83, 80, .45); }
+.btn-warn:hover, .ban-pick[open] .btn-warn { color: #ffb4ab; border-color: var(--danger); background: rgba(239, 83, 80, .1); }
+.btn-warn-solid { background: var(--danger); color: #fff; }
+.btn-warn-solid:hover { background: #ff6b66; color: #fff; }
+.ban-pick[open] { flex-basis: 100%; }
+.ban-form { max-width: 440px; margin-top: 10px; padding: 14px; border: 1px solid var(--border-hi); border-radius: 8px; background: var(--panel-2); }
+.ban-form label { margin-bottom: 12px; }
+.ban-form label.check { white-space: normal; align-items: flex-start; }
+.ban-form label.check input { margin-top: 3px; flex: none; }
+.ban-form .hint { margin: 0 0 12px; }
+.ban-form .shared-warn { color: #ffb4ab; }
+.ban-form .shared-warn strong { color: #fff; }
+.ban-form select { display: block; width: 100%; padding: 9px 12px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-hi); border-radius: 8px; }
+.rank-pick { position: relative; }
+.rank-pick > summary { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border: 1px solid var(--border-hi); border-radius: 999px; font-size: .85rem; color: var(--text-2); }
+.rank-pick > summary:hover, .rank-pick[open] > summary { border-color: var(--muted); color: var(--text); }
+.rank-current { font-weight: 600; background: none; border: 0; }
+.rank-menu { position: absolute; z-index: 20; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; min-width: 180px; margin: 0; padding: 6px; background: var(--panel-2); border: 1px solid var(--border-hi); border-radius: var(--radius); box-shadow: 0 18px 50px rgba(0, 0, 0, .6); }
+.rank-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; font-size: .92rem; text-align: left; cursor: pointer; }
+.rank-option:hover, .rank-option:focus-visible { background: var(--panel); color: #fff; }
+.rank-menu .rank-name { background: none; border: 0; font-weight: 600; }
+.rank-option.current { box-shadow: inset 0 0 0 1px var(--border-hi); }
+.rank-option.current::after { content: '✓'; margin-left: auto; color: var(--text); }
+.blocks { list-style: none; margin: 0; padding: 0; }
+.blocks li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: .9rem; }
+.blocks li:first-child { border-top: 0; padding-top: 0; }
+.blocks code { color: var(--text); }
+.blocks form { margin-left: auto; }
+
 /* Admin backup */
 .backup-note { margin: 0 0 14px; line-height: 1.55; font-size: .93rem; }
 .restore { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
@@ -977,6 +1035,11 @@ mark { padding: 0 1px; border-radius: 3px; background: rgba(212, 212, 216, .28);
   .avatar-lg { width: 88px; height: 88px; font-size: 2.5rem; }
   .comment .body, .comment-tools { padding-left: 0; }
   .search-mini, .search-mini input { width: 100%; }
+  .member { padding: 14px 12px; }
+  .member-facts { gap: 8px 14px; }
+  .member-facts > .fact-code { grid-column: 1 / -1; }
+  .member-filter { width: 100%; }
+  .rank-menu { right: auto; left: 0; }
   main.main-chat { padding-top: 10px; padding-bottom: 10px; padding-left: 8px; padding-right: 8px; }
   .chat-head { padding: 8px 10px; }
   .msgs { padding: 6px 2px 10px; }

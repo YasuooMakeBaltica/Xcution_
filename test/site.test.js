@@ -78,15 +78,22 @@ module.exports = async function siteTests({ base, db, browser, check, dir, fixtu
 
   // ---------- Ranks ----------
   await boss.goto(base + '/admin');
-  const skullRow = boss.locator('#members tr', { has: boss.locator('a:text-is("Skull")') });
-  check(await boss.$$eval('#rank-options option', os => os.map(o => o.value).join(',')) === 'Lightborn,Xcutioner,Judge,Jury,Fullbringer', 'rank list is the Discord roles');
-  await skullRow.locator('input[name=rank]').fill('Enforcer'); await skullRow.locator('button:has-text("Set")').click();
-  await skull.goto(postUrl);
-  check(await skull.locator('.post-full .byline .tag').first().getAttribute('class') === 'tag ', 'custom rank still allowed (plain gray tag)');
+  const skullCard = boss.locator('.member[data-member="Skull"]');
+  check((await skullCard.locator('.rank-option .rank-name').allTextContents()).map(t => t.trim()).join(',') === 'No rank,Lightborn,Xcutioner,Judge,Jury,Fullbringer', 'rank picker lists the Discord roles');
+  const rankAction = await skullCard.locator('form.rank-menu').getAttribute('action');
+  const oddRank = await boss.request.post(base + rankAction, { form: { _csrf: await csrfOf(boss), rank: 'Enforcer' } });
+  check((await oddRank.text()).includes('Pick one of the ranks'), 'only the Discord roles can be picked');
   await boss.goto(base + '/admin');
-  await skullRow.locator('input[name=rank]').fill('Judge'); await skullRow.locator('button:has-text("Set")').click();
-  check((await alertText(boss)).includes('Skull is now Judge'), 'admin sets a rank');
-  check((await skullRow.locator('.rank-dot').getAttribute('class')).includes('rank-judge'), 'admin table shows the rank color');
+  check((await skullCard.locator('.rank-current').textContent()).trim() === 'No rank', 'a made-up rank is not saved');
+  await skullCard.locator('.rank-pick summary').click();
+  check(await skullCard.locator('.rank-menu').isVisible(), 'rank picker opens');
+  await boss.mouse.click(5, 300);
+  check(await skullCard.locator('.rank-menu').isHidden(), 'clicking elsewhere closes it');
+  await skullCard.locator('.rank-pick summary').click();
+  await Promise.all([boss.waitForEvent('load'), skullCard.locator('button.rank-option', { hasText: 'Judge' }).click()]);
+  check((await alertText(boss)).includes('Skull is now Judge'), 'admin sets a rank from the list');
+  check((await skullCard.locator('.rank-pick > summary .rank-dot').getAttribute('class')).includes('rank-judge') &&
+    (await skullCard.locator('button.rank-option.current').textContent()).trim() === 'Judge', 'admin page shows the rank and its color');
   await skull.goto(postUrl);
   const rankTag = skull.locator('.post-full .byline .tag').first();
   check((await rankTag.textContent()).trim() === 'Judge' && (await rankTag.getAttribute('class')).includes('rank-judge'), 'rank shows on posts with its color class');
@@ -410,7 +417,7 @@ module.exports = async function siteTests({ base, db, browser, check, dir, fixtu
   // demoted admin loses the Admins chat right away
   await lt.goto(base + '/chats/2'); await ready(lt);
   await boss.goto(base + '/admin');
-  await boss.locator('#members tr', { has: boss.locator('a:text-is("Lieutenant")') }).locator('text=Remove admin').click();
+  await boss.locator('.member[data-member="Lieutenant"]').locator('text=Remove admin').click();
   await lt.waitForSelector('.chat-error:not([hidden])', { timeout: 5000 }).catch(() => {});
   check((await lt.locator('.chat-error').textContent()).includes('no longer an admin'), 'demoted admin is removed from the Admins chat live');
 
@@ -452,14 +459,14 @@ module.exports = async function siteTests({ base, db, browser, check, dir, fixtu
   await skull.goto(base + '/account'); await skull.setInputFiles('[name=avatar]', fixture('red.png')); await skull.click('text=Save profile');
   const av2 = await skull.locator('.nav-user img.avatar').getAttribute('src');
   await boss.goto(base + '/admin');
-  await boss.locator('#members tr', { has: boss.locator('a:text-is("Skull")') }).locator('button:has-text("Remove")').last().click();
+  await boss.locator('.member[data-member="Skull"]').locator('button:has-text("Remove")').last().click();
   await skull.goto(base + '/');
   check(skull.url() === base + '/signup', 'removed member is logged out');
   check((await boss.request.get(base + av2)).status() === 404, 'removing a member deletes their avatar file');
   check((await boss.request.get(base + skullChatFile)).status() === 404, 'removing a member deletes their chat files');
 
   await boss.goto(base + '/admin');
-  await boss.locator('#members tr', { has: boss.locator('a:text-is("Boss")') }).locator('text=Remove admin').click();
+  await boss.locator('.member[data-member="Boss"]').locator('text=Remove admin').click();
   check((await alertText(boss)).includes('only admin'), 'last admin cannot demote self');
 
   check(errors.length === 0, 'no browser errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

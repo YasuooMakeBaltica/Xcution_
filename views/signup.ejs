@@ -23,6 +23,7 @@
         <input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password">
       </label>
       <button class="btn btn-block">Create account</button>
+      <p class="fine-print">Admins can see the IP address you join and visit from, to keep the site safe.</p>
     </form>
     <p class="alt">Already a member? <a href="/login<%= next !== '/' ? '?next=' + encodeURIComponent(next) : '' %>">Log in</a></p>
   </section>

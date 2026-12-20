@@ -3,15 +3,28 @@ const { query } = require('./db');
 const chats = require('./chats');
 const members = require('./members');
 const { formatText } = require('./helpers');
+const { clientIp } = require('./client-ip');
+const { isBanned } = require('./bans');
+
+const SEEN_EVERY_MS = 5 * 60 * 1000;
 
 // Loads the logged-in user (if any) and exposes common values to templates.
 async function loadUser(req, res, next) {
   res.locals.user = null;
   if (req.session.userId) {
-    const { rows } = await query('SELECT id, username, is_admin, rank, avatar_url FROM users WHERE id = $1', [req.session.userId]);
-    if (rows[0]) {
-      req.user = rows[0];
-      res.locals.user = rows[0];
+    const { rows } = await query(
+      'SELECT id, username, is_admin, rank, avatar_url, last_ip, last_seen_at, banned_until FROM users WHERE id = $1', [req.session.userId]);
+    if (rows[0] && isBanned(rows[0])) {
+      delete req.session.userId; // banned since logging in (bans also end every login, this is a backstop)
+    } else if (rows[0]) {
+      const { last_ip: lastIp, last_seen_at: lastSeen, banned_until: _ban, ...user } = rows[0];
+      req.user = user;
+      res.locals.user = user;
+      // Remember where they were last seen (at most every few minutes, or when the address changes).
+      const ip = clientIp(req);
+      if (ip !== lastIp || !lastSeen || Date.now() - new Date(lastSeen).getTime() > SEEN_EVERY_MS) {
+        query('UPDATE users SET last_ip = $1, last_seen_at = NOW() WHERE id = $2', [ip, user.id]).catch(() => {});
+      }
       // Unread chat messages for the nav badge and @mention links, only when showing a page.
       if (req.method === 'GET' && req.accepts(['html', 'json', 'text/event-stream']) === 'html') {
         const [unread, names] = await Promise.all([chats.unreadTotal(req.user), members.memberNames()]);
@@ -30,8 +43,18 @@ async function loadUser(req, res, next) {
   res.locals.csrf = req.session.csrf;
   res.locals.path = req.path;
   res.locals.url = req.originalUrl;
-  res.locals.flash = req.session.flash || null;
-  delete req.session.flash;
+  // A note is shown, and used up, only by a page the browser goes to. A page's
+  // own background requests (the chat refreshing its people list, read
+  // receipts) would otherwise eat it before the next page could show it.
+  const render = res.render.bind(res);
+  res.render = (...args) => {
+    const mode = req.get('sec-fetch-mode');
+    if (req.session && req.session.flash && (!mode || mode === 'navigate')) {
+      res.locals.flash = req.session.flash;
+      delete req.session.flash;
+    }
+    return render(...args);
+  };
   next();
 }
 

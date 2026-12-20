@@ -56,55 +56,142 @@
 </section>
 
 <section class="card" id="members">
-  <h2>Members (<%= members.length %>)</h2>
-  <datalist id="rank-options">
-    <% rankSuggestions.forEach(function (r) { %><option value="<%= r %>"><% }) %>
-  </datalist>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Member</th><th>Rank</th><th>Posts</th><th>Joined</th><th></th></tr></thead>
-      <tbody>
-      <% members.forEach(function (m) { %>
-        <tr>
-          <td>
-            <span class="who">
-              <%- include('partials/avatar', { name: m.username, url: m.avatar_url, size: 'xs' }) %>
-              <a href="/u/<%= encodeURIComponent(m.username) %>"><%= m.username %></a>
-              <% if (m.is_admin) { %><span class="tag tag-admin">Admin</span><% } %>
-              <%= m.id === user.id ? '(you)' : '' %>
-            </span>
-          </td>
-          <td>
-            <form method="post" action="/admin/members/<%= m.id %>/rank" class="rank-form">
-              <input type="hidden" name="_csrf" value="<%= csrf %>">
-              <label class="sr-only" for="rank-<%= m.id %>">Rank for <%= m.username %></label>
-              <span class="rank-dot <%= rankClass(m.rank) %>" aria-hidden="true"></span>
-              <input id="rank-<%= m.id %>" name="rank" value="<%= m.rank %>" maxlength="24" list="rank-options" placeholder="No rank">
-              <button class="btn btn-small btn-ghost">Set</button>
-            </form>
-          </td>
-          <td><%= m.post_count %></td>
-          <td><%= timeAgo(m.created_at) %></td>
-          <td class="actions">
-            <form method="post" action="/admin/members/<%= m.id %>/role" class="inline"
-                  data-confirm="<%= m.is_admin ? 'Remove admin from ' + m.username + '?' : 'Make ' + m.username + ' an admin?' %>">
-              <input type="hidden" name="_csrf" value="<%= csrf %>">
-              <input type="hidden" name="admin" value="<%= m.is_admin ? '0' : '1' %>">
-              <button class="link"><%= m.is_admin ? 'Remove admin' : 'Make admin' %></button>
-            </form>
-            <% if (m.id !== user.id) { %>
-              <form method="post" action="/admin/members/<%= m.id %>/delete" class="inline"
-                    data-confirm="Remove <%= m.username %> and delete ALL their posts, comments and chat messages? This can't be undone.">
-                <input type="hidden" name="_csrf" value="<%= csrf %>">
-                <button class="link danger">Remove</button>
-              </form>
-            <% } %>
-          </td>
-        </tr>
-      <% }) %>
-      </tbody>
-    </table>
+  <div class="section-head">
+    <h2>Members (<%= members.length %>)</h2>
+    <input type="search" class="member-filter" placeholder="Search name, IP or code" aria-label="Search members by name, IP address or invite code" data-filter="#member-list" hidden>
   </div>
+  <p class="muted admin-note">Addresses are saved when someone signs up and whenever they visit. Yours right now: <code><%= myIp %></code></p>
+  <ul class="members" id="member-list">
+  <% members.forEach(function (m) { const me = m.id === user.id; const ips = [...new Set([m.last_ip, m.signup_ip].filter(Boolean))]; %>
+    <li class="member<%= m.banned ? ' is-banned' : '' %>" data-member="<%= m.username %>"
+        data-name="<%= [m.username, m.signup_ip, m.last_ip, m.invite_code, m.rank].filter(Boolean).join(' ').toLowerCase() %>">
+      <div class="member-head">
+        <span class="who">
+          <%- include('partials/avatar', { name: m.username, url: m.avatar_url, size: 'xs' }) %>
+          <a href="/u/<%= encodeURIComponent(m.username) %>"><%= m.username %></a>
+          <% if (m.is_admin) { %><span class="tag tag-admin">Admin</span><% } %>
+          <% if (m.banned) { %><span class="tag tag-banned"><%= m.banLabel %></span><% } %>
+          <% if (me) { %><span class="muted">(you)</span><% } %>
+        </span>
+        <details class="rank-pick" data-menu>
+          <summary aria-label="Rank for <%= m.username %>: <%= m.rank || 'none' %>">
+            <span class="rank-dot <%= rankClass(m.rank) %>" aria-hidden="true"></span>
+            <span class="rank-current <%= rankClass(m.rank) %>"><%= m.rank || 'No rank' %></span>
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <form method="post" action="/admin/members/<%= m.id %>/rank" class="rank-menu">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button name="rank" value="" class="rank-option<%= !m.rank ? ' current' : '' %>"><span class="rank-dot" aria-hidden="true"></span><span class="rank-name">No rank</span></button>
+            <% ranks.forEach(function (r) { %>
+              <button name="rank" value="<%= r %>" class="rank-option<%= m.rank.toLowerCase() === r.toLowerCase() ? ' current' : '' %>"><span class="rank-dot <%= rankClass(r) %>" aria-hidden="true"></span><span class="rank-name <%= rankClass(r) %>"><%= r %></span></button>
+            <% }) %>
+          </form>
+        </details>
+      </div>
+      <dl class="member-facts">
+        <div class="fact-code">
+          <dt>Invite code</dt>
+          <dd><% if (m.invite_code) { %><code><%= m.invite_code %></code> · from <%= m.invited_by_name || 'a removed member' %><% } else { %>Setup code (first admin)<% } %></dd>
+        </div>
+        <div>
+          <dt>Joined</dt>
+          <dd><%= timeAgo(m.created_at) %> · <%= m.post_count %> post<%= m.post_count === 1 ? '' : 's' %></dd>
+        </div>
+        <div>
+          <dt>Sign-up IP</dt>
+          <dd class="ip-signup"><% if (m.signup_ip) { %><code><%= m.signup_ip %></code><% if (m.blocked.signup) { %><span class="ip-blocked">Blocked</span><% } %><% } else { %><span class="muted">Not saved (joined earlier)</span><% } %></dd>
+        </div>
+        <div>
+          <dt>Latest IP</dt>
+          <dd class="ip-last"><% if (m.last_ip) { %><code><%= m.last_ip %></code><% if (m.blocked.last) { %><span class="ip-blocked">Blocked</span><% } %> · <%= timeAgo(m.last_seen_at) %><% } else { %><span class="muted">Not seen since addresses started being saved</span><% } %></dd>
+        </div>
+      </dl>
+      <% if (m.sameIp.length) { %>
+        <p class="member-note same-ip">Same IP as <% m.sameIp.forEach(function (n, i) { %><%= i ? ', ' : '' %><a href="/u/<%= encodeURIComponent(n) %>"><%= n %></a><% }) %></p>
+      <% } %>
+      <% if (m.banned) { %>
+        <p class="member-note ban-note">Banned <%= timeAgo(m.banned_at) %><%= m.banned_by_name ? ' by ' + m.banned_by_name : '' %><% if (m.ban_reason) { %> · <q><%= m.ban_reason %></q><% } %></p>
+      <% } %>
+      <div class="member-actions">
+        <% if (!me && m.banned) { %>
+          <form method="post" action="/admin/members/<%= m.id %>/unban">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="btn btn-small btn-ghost">Unban</button>
+          </form>
+        <% } else if (!me) { %>
+          <details class="ban-pick" data-menu>
+            <summary class="btn btn-small btn-ghost btn-warn">Ban</summary>
+            <form method="post" action="/admin/members/<%= m.id %>/ban" class="ban-form">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <label><span class="label-text">How long</span>
+                <select name="duration">
+                  <% Object.keys(durations).forEach(function (k) { %><option value="<%= k %>"<%= k === '1d' ? ' selected' : '' %>><%= durations[k].label %></option><% }) %>
+                </select>
+              </label>
+              <label><span class="label-text">Reason <span class="muted">(optional, they see it when they try to log in)</span></span>
+                <input name="reason" maxlength="200" autocomplete="off">
+              </label>
+              <label class="check">
+                <input type="checkbox" name="block_ip"<%= ips.length ? ' checked' : ' disabled' %>>
+                <span><%= ips.length ? 'Also block their IP (' + ips.join(', ') + ')' : 'Also block their IP (none saved yet)' %></span>
+              </label>
+              <% if (m.sameIp.length) { %><p class="hint shared-warn"><strong><%= m.sameIp.join(', ') %></strong> <%= m.sameIp.length === 1 ? 'has' : 'have' %> used the same IP, so blocking it stops them logging in from there too (they stay logged in where they already are).</p><% } %>
+              <p class="hint">They're logged out everywhere right away. Blocking the IP stops new accounts and logins from that address, which can include other people on the same Wi-Fi.</p>
+              <button class="btn btn-small btn-warn-solid">Ban <%= m.username %></button>
+            </form>
+          </details>
+        <% } %>
+        <% if (!m.banned) { %>
+          <form method="post" action="/admin/members/<%= m.id %>/logout">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="btn btn-small btn-ghost"><%= me ? 'Log out my other devices' : 'Log out everywhere' %></button>
+          </form>
+        <% } %>
+        <form method="post" action="/admin/members/<%= m.id %>/role"
+              data-confirm="<%= m.is_admin ? 'Remove admin from ' + m.username + '?' : 'Make ' + m.username + ' an admin?' %>">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="hidden" name="admin" value="<%= m.is_admin ? '0' : '1' %>">
+          <button class="btn btn-small btn-ghost"><%= m.is_admin ? 'Remove admin' : 'Make admin' %></button>
+        </form>
+        <% if (m.open_codes) { %>
+          <form method="post" action="/admin/members/<%= m.id %>/codes/cancel"
+                data-confirm="Cancel the <%= m.open_codes %> unused invite code<%= m.open_codes === 1 ? '' : 's' %> <%= m.username %> made?">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="btn btn-small btn-ghost">Cancel their <%= m.open_codes %> unused code<%= m.open_codes === 1 ? '' : 's' %></button>
+          </form>
+        <% } %>
+        <% if (!me) { %>
+          <form method="post" action="/admin/members/<%= m.id %>/delete"
+                data-confirm="Remove <%= m.username %> and delete ALL their posts, comments and chat messages? This can't be undone.">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="link danger">Remove</button>
+          </form>
+        <% } %>
+      </div>
+    </li>
+  <% }) %>
+  </ul>
+  <p class="muted admin-note filter-empty" hidden>No members match.</p>
+</section>
+
+<section class="card" id="blocked">
+  <h2>Blocked IP addresses</h2>
+  <% if (!blocks.length) { %>
+    <p class="muted">None. When you ban someone you can block their IP too.</p>
+  <% } else { %>
+    <ul class="blocks">
+      <% blocks.forEach(function (b) { %>
+        <li>
+          <code><%= b.ip %></code>
+          <span class="muted"><%= b.member ? 'from banning ' + b.member : 'blocked' %><%= b.blocked_by ? ' (by ' + b.blocked_by + ')' : '' %> · <%= b.left ? 'for ' + b.left : 'for good' %></span>
+          <form method="post" action="/admin/ip-blocks/<%= b.id %>/delete" class="inline">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="link">Unblock</button>
+          </form>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
 </section>
 <section class="card" id="backup">
   <h2>Backup</h2>

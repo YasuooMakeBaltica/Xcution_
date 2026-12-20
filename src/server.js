@@ -15,9 +15,10 @@ const { router: postRoutes } = require('./routes/posts');
 const adminRoutes = require('./routes/admin');
 const accountRoutes = require('./routes/account');
 const chatRoutes = require('./routes/chats');
+const { trustProxy } = require('./client-ip');
 
 const app = express();
-app.set('trust proxy', 1); // Render sits behind a proxy
+app.set('trust proxy', trustProxy); // Render sits behind its own proxy and Cloudflare (see client-ip.js)
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 app.disable('x-powered-by');
@@ -124,6 +125,16 @@ app.use(session({
     maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
   },
 }));
+// Save the login before redirecting. Otherwise the browser can load the next
+// page before a message like "Member banned." is stored, and it never shows.
+app.use((req, res, next) => {
+  const redirect = res.redirect.bind(res);
+  res.redirect = (...args) => {
+    if (!req.session) return redirect(...args); // logged out just now
+    req.session.save((err) => (err ? next(err) : redirect(...args)));
+  };
+  next();
+});
 app.use(loadUser);
 app.use(csrfProtect);
 

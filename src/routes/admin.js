@@ -15,6 +15,8 @@ const backup = require('../backup');
 const { csrfValid } = require('../middleware');
 const { endSessions } = require('../sessions');
 const members = require('../members');
+const bans = require('../bans');
+const { clientIp } = require('../client-ip');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -29,9 +31,52 @@ router.get('/', async (req, res) => {
     LIMIT 200`);
   const { rows: members } = await query(`
     SELECT u.id, u.username, u.is_admin, u.rank, u.avatar_url, u.created_at,
-      (SELECT COUNT(*)::int FROM posts p WHERE p.user_id = u.id) AS post_count
-    FROM users u ORDER BY u.created_at`);
-  res.render('admin', { title: 'Admin', invites, members, rankSuggestions: RANK_SUGGESTIONS, newCode: req.session.newCode || null });
+      u.signup_ip, u.last_ip, u.last_seen_at, u.banned_until, u.ban_reason, u.banned_at,
+      (u.banned_until IS NOT NULL AND u.banned_until > NOW()) AS banned,
+      banner.username AS banned_by_name,
+      code.code AS invite_code, code.invited_by_name,
+      (SELECT COUNT(*)::int FROM posts p WHERE p.user_id = u.id) AS post_count,
+      (SELECT COUNT(*)::int FROM invite_codes c
+         WHERE c.created_by = u.id AND c.used_by IS NULL AND NOT c.revoked) AS open_codes
+    FROM users u
+    LEFT JOIN users banner ON banner.id = u.banned_by
+    LEFT JOIN LATERAL (
+      SELECT i.code, maker.username AS invited_by_name FROM invite_codes i
+      LEFT JOIN users maker ON maker.id = i.created_by
+      WHERE i.used_by = u.id ORDER BY i.used_at LIMIT 1
+    ) code ON TRUE
+    ORDER BY u.created_at`);
+  const { rows: blocks } = await query(`
+    SELECT b.id, b.ip, b.until, b.created_at, u.username AS member, c.username AS blocked_by
+    FROM ip_blocks b
+    LEFT JOIN users u ON u.id = b.user_id
+    LEFT JOIN users c ON c.id = b.created_by
+    WHERE b.until > NOW() ORDER BY b.created_at DESC`);
+
+  // Who else has used the same addresses (alt accounts, or people on one Wi-Fi).
+  const byIp = new Map();
+  for (const m of members) {
+    for (const ip of new Set([m.signup_ip, m.last_ip].filter(Boolean))) {
+      if (!byIp.has(ip)) byIp.set(ip, []);
+      byIp.get(ip).push(m.username);
+    }
+  }
+  for (const b of blocks) b.left = bans.timeLeft(b.until);
+  const blockedIps = new Set(blocks.map((b) => b.ip));
+  for (const m of members) {
+    const others = new Set();
+    for (const ip of [m.signup_ip, m.last_ip].filter(Boolean)) {
+      for (const name of byIp.get(ip)) if (name !== m.username) others.add(name);
+    }
+    m.sameIp = [...others];
+    m.banLabel = m.banned ? bans.banLabel(m) : '';
+    m.blocked = { signup: blockedIps.has(m.signup_ip), last: blockedIps.has(m.last_ip) };
+  }
+
+  res.render('admin', {
+    title: 'Admin', invites, members, blocks, ranks: RANK_SUGGESTIONS, durations: bans.DURATIONS,
+    myIp: clientIp(req), newCode: req.session.newCode || null,
+  });
   delete req.session.newCode;
 });
 
@@ -77,10 +122,116 @@ router.post('/members/:id/role', async (req, res) => {
 
 router.post('/members/:id/rank', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const rank = String(req.body.rank || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+  // Ranks are the Discord roles (or none).
+  const wanted = String(req.body.rank || '').trim().toLowerCase();
+  const rank = RANK_SUGGESTIONS.find((r) => r.toLowerCase() === wanted) || '';
+  if (wanted && !rank) {
+    flash(req, 'error', `Pick one of the ranks: ${RANK_SUGGESTIONS.join(', ')}.`);
+    return res.redirect('/admin#members');
+  }
   const { rows } = await query('UPDATE users SET rank = $1 WHERE id = $2 RETURNING username', [rank, id]);
   if (rows[0]) flash(req, 'success', rank ? `${rows[0].username} is now ${rank}.` : `Rank cleared for ${rows[0].username}.`);
   res.redirect('/admin#members');
+});
+
+async function memberById(id) {
+  const { rows } = await query('SELECT id, username, is_admin, signup_ip, last_ip FROM users WHERE id = $1', [id]);
+  return rows[0] || null;
+}
+
+// Cancels the invite codes a member made that nobody has used yet.
+async function cancelCodesOf(id) {
+  const { rowCount } = await query(
+    'UPDATE invite_codes SET revoked = TRUE WHERE created_by = $1 AND used_by IS NULL AND NOT revoked', [id]);
+  return rowCount;
+}
+
+router.post('/members/:id/ban', async (req, res) => {
+  const member = await memberById(parseInt(req.params.id, 10));
+  if (!member) return res.redirect('/admin#members');
+  if (member.id === req.user.id) {
+    flash(req, 'error', "You can't ban yourself.");
+    return res.redirect('/admin#members');
+  }
+  const duration = bans.DURATIONS[req.body.duration];
+  if (!duration) {
+    flash(req, 'error', 'Pick how long the ban lasts.');
+    return res.redirect('/admin#members');
+  }
+  const reason = String(req.body.reason || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+  const { rows: [{ until }] } = await query(
+    `UPDATE users SET banned_until = COALESCE(NOW() + $1::interval, $2::timestamptz),
+       banned_at = NOW(), banned_by = $3, ban_reason = $4
+     WHERE id = $5 RETURNING banned_until AS until`,
+    [duration.interval, bans.FOREVER, req.user.id, reason, member.id]);
+
+  // Their addresses too, unless an admin uses one (so nobody locks the admins out by accident).
+  const blocked = [];
+  const skipped = [];
+  if (req.body.block_ip === 'on') {
+    const { rows: adminIps } = await query(
+      `SELECT DISTINCT last_ip AS ip FROM users
+       WHERE is_admin AND id <> $1 AND last_ip IS NOT NULL AND (banned_until IS NULL OR banned_until <= NOW())`, [member.id]);
+    const keepOpen = new Set([...adminIps.map((r) => r.ip), clientIp(req)]);
+    for (const ip of new Set([member.last_ip, member.signup_ip].filter(Boolean))) {
+      if (keepOpen.has(ip)) {
+        skipped.push(ip);
+        continue;
+      }
+      await query(
+        `INSERT INTO ip_blocks (ip, user_id, until, created_by) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (ip) DO UPDATE SET user_id = EXCLUDED.user_id, created_by = EXCLUDED.created_by,
+           until = GREATEST(ip_blocks.until, EXCLUDED.until), created_at = NOW()`,
+        [ip, member.id, until, req.user.id]);
+      blocked.push(ip);
+    }
+  }
+  const cancelled = await cancelCodesOf(member.id);
+  await endSessions(member.id, { reason: 'You were banned.' });
+
+  const parts = [`${member.username} is banned ${duration.interval ? `for ${duration.label.toLowerCase()}` : 'for good'}.`];
+  if (blocked.length) parts.push(`Blocked ${blocked.join(' and ')}.`);
+  if (skipped.length) parts.push(`Didn't block ${skipped.join(' and ')} because an admin uses it.`);
+  if (req.body.block_ip === 'on' && !blocked.length && !skipped.length) parts.push('No address to block yet (they haven\'t visited since addresses started being saved).');
+  if (cancelled) parts.push(`Cancelled ${cancelled} unused invite code${cancelled === 1 ? '' : 's'} they made.`);
+  flash(req, 'success', parts.join(' '));
+  res.redirect('/admin#members');
+});
+
+router.post('/members/:id/unban', async (req, res) => {
+  const { rows } = await query(
+    `UPDATE users SET banned_until = NULL, banned_at = NULL, banned_by = NULL, ban_reason = ''
+     WHERE id = $1 RETURNING id, username`, [parseInt(req.params.id, 10)]);
+  if (rows[0]) {
+    const { rowCount } = await query('DELETE FROM ip_blocks WHERE user_id = $1', [rows[0].id]);
+    flash(req, 'success', `${rows[0].username} is unbanned${rowCount ? ', and their addresses are unblocked' : ''}.`);
+  }
+  res.redirect('/admin#members');
+});
+
+router.post('/members/:id/logout', async (req, res) => {
+  const member = await memberById(parseInt(req.params.id, 10));
+  if (!member) return res.redirect('/admin#members');
+  const me = member.id === req.user.id;
+  const count = await endSessions(member.id, { except: me ? req.sessionID : null, reason: 'An admin logged you out.' });
+  flash(req, 'success', me
+    ? `Logged you out of ${count} other device${count === 1 ? '' : 's'}.`
+    : `${member.username} is logged out everywhere (${count} device${count === 1 ? '' : 's'}). They can log back in with their password.`);
+  res.redirect('/admin#members');
+});
+
+router.post('/members/:id/codes/cancel', async (req, res) => {
+  const member = await memberById(parseInt(req.params.id, 10));
+  if (!member) return res.redirect('/admin#members');
+  const count = await cancelCodesOf(member.id);
+  flash(req, 'success', `Cancelled ${count} unused invite code${count === 1 ? '' : 's'} made by ${member.username}.`);
+  res.redirect('/admin#members');
+});
+
+router.post('/ip-blocks/:id/delete', async (req, res) => {
+  const { rows } = await query('DELETE FROM ip_blocks WHERE id = $1 RETURNING ip', [parseInt(req.params.id, 10)]);
+  if (rows[0]) flash(req, 'success', `${rows[0].ip} is unblocked.`);
+  res.redirect('/admin#blocked');
 });
 
 router.post('/members/:id/delete', async (req, res) => {

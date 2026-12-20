@@ -184,6 +184,26 @@ async function migrate() {
       created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (message_id, user_id)
     );
+
+    -- For admins: where each member signed up from and was last seen.
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_ip TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+    -- Bans. "Forever" is stored as the year 9999. banned_by has no link to
+    -- users on purpose, so backups load in any order.
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_until TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_by INTEGER;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT NOT NULL DEFAULT '';
+    -- Addresses nobody can sign up or log in from, usually part of a ban.
+    CREATE TABLE IF NOT EXISTS ip_blocks (
+      id         SERIAL PRIMARY KEY,
+      ip         TEXT NOT NULL UNIQUE,
+      user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      until      TIMESTAMPTZ NOT NULL,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 }
 

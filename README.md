@@ -10,8 +10,18 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - generate invite codes, with an optional note and an option to make the new member an admin
   - see who used each code
   - revoke codes that haven't been used
-  - set member **ranks**, shown as a badge next to their name. The Discord roles come with their Discord colors:
-    Lightborn, Xcutioner, Judge, Jury and Fullbringer. Any other rank (up to 24 characters) shows as a gray badge.
+  - **every member** on one card each: username, the invite code they signed up with and who made it,
+    when they joined, their post count, and their **IP address** from sign-up and from their latest visit.
+    Members who share an address are pointed out. Search by name, IP or code.
+  - **ban** a member for 1 hour, 1 day, 3 days, 1 week, 30 days or for good, with an optional reason they see
+    when they try to log in. A ban logs them out everywhere at once and cancels the invite codes they made but
+    nobody used yet. It can also **block their IP addresses** for the same time (no new sign-ups or logins from
+    there). An address an admin uses is never blocked. Bans and blocks end by themselves; **Unban** and
+    **Unblock** end them early. Blocked addresses are listed in their own section.
+  - **log a member out everywhere** (or log yourself out of your other devices)
+  - **cancel the unused invite codes** a member made
+  - set member **ranks** from a menu of the Discord roles, in their Discord colors:
+    Lightborn, Xcutioner, Judge, Jury and Fullbringer
   - promote or demote admins
   - remove members
 - **Posts:** title, text (links become clickable) and up to 8 images/videos each
@@ -78,6 +88,8 @@ Once they're in, they can post text, images and videos, comment on each other's 
   - after logging in you're only ever sent to a page on this site
   - all user text is escaped, so nobody can inject scripts
   - a strict Content Security Policy (CSP) limits what pages can load
+  - members' IP addresses are read from what Render and Cloudflare add, so a made-up address sent by a
+    visitor is ignored. The sign-up page tells people that admins can see their IP address.
 - **Installable app:** members can put the site on their home screen. It then opens full screen with the X icon,
   like any other app, and no app store is needed.
   - Android: **Install app** (top bar, pop-up or Account page) downloads the XCUTION app (`XCUTION.apk`).
@@ -176,8 +188,8 @@ Without `CLOUDINARY_URL`, uploads are saved in the local `uploads/` folder. Only
 ## Automated tests
 
 `npm test` clicks through the whole site in a real (hidden) browser: sign-up and invite codes, posts, ranks,
-profiles, editing, mentions, search, encrypted chats and groups, backups, the installable app and the security rules.
-About 380 checks, two or three minutes.
+profiles, editing, mentions, search, encrypted chats and groups, backups, the installable app, the admin panel
+(IP addresses, bans, IP blocks) and the security rules. About 450 checks, two or three minutes.
 
 It needs a separate, empty Postgres database **only for tests**, because the tests wipe it each time.
 Its name must contain `test`:
@@ -185,7 +197,7 @@ Its name must contain `test`:
 ```bash
 npx playwright install chromium   # once, downloads the test browser
 TEST_DATABASE_URL=postgres://user:password@localhost:5432/xcution_test npm test
-npm test -- security              # just one group: site, app, posts, chat, calls or security
+npm test -- security              # just one group: site, app, posts, chat, calls, security or admin
 ```
 
 You can also put `TEST_DATABASE_URL` in your `.env` file instead of typing it each time.
@@ -199,7 +211,9 @@ src/routes/auth.js     signup (invite codes), login, logout
 src/routes/account.js  profile picture, bio, change password
 src/routes/posts.js    feed, posts, editing, uploads, reactions, pins, comments, search, profiles
 src/members.js         member names for @mentions (cached for 30 seconds)
-src/routes/admin.js    invite codes, ranks and member management
+src/routes/admin.js    invite codes, ranks, bans, IP blocks and member management
+src/bans.js            ban lengths, ban messages and IP block checks
+src/client-ip.js       finds a visitor's real IP address behind Render and Cloudflare
 src/routes/chats.js    chat pages, sending, live updates, group settings
 src/chats.js           chat data and who-can-do-what rules
 src/chat-hub.js        keeps track of open pages and pushes new messages and ringing calls to them
